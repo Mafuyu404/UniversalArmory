@@ -1,6 +1,10 @@
 package com.sighs.universalarmory.armory;
 
+import com.tacz.guns.api.item.IGun;
+import com.tacz.guns.api.item.builder.AttachmentItemBuilder;
 import com.tacz.guns.resource.pojo.data.gun.GunData;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -47,6 +51,9 @@ public final class ArmoryQuery {
         if (!filter.kinds.isEmpty() && !filter.kinds.contains(entry.kind())) {
             return false;
         }
+        if (!filter.attachmentId.isEmpty() && !acceptsAttachment(entry, filter.attachmentId)) {
+            return false;
+        }
         if (!filter.types.isEmpty() && !filter.types.contains(entry.type())) {
             return false;
         }
@@ -91,6 +98,27 @@ public final class ArmoryQuery {
         return true;
     }
 
+    private static boolean acceptsAttachment(ArmoryEntry entry, String attachmentId) {
+        if (entry.kind() != ArmoryItemIdentity.Kind.GUN) {
+            return false;
+        }
+        ResourceLocation id = ResourceLocation.tryParse(attachmentId);
+        if (id == null) {
+            return false;
+        }
+        IGun gun = IGun.getIGunOrNull(entry.stack());
+        if (gun == null) {
+            return false;
+        }
+        ItemStack attachment;
+        try {
+            attachment = AttachmentItemBuilder.create().setId(id).build();
+        } catch (RuntimeException exception) {
+            return false;
+        }
+        return !attachment.isEmpty() && gun.allowAttachment(entry.stack(), attachment);
+    }
+
     private static double damage(GunData gun) {
         return gun == null || gun.getBulletData() == null ? 0 : gun.getBulletData().getDamageAmount();
     }
@@ -99,7 +127,7 @@ public final class ArmoryQuery {
                          Set<String> namespaces, Set<String> ammoIds, Ownership ownership,
                          Attachments attachments, Toggle locked, boolean favoriteOnly,
                          BigInteger minimumQuantity, BigInteger maximumQuantity,
-                         Range damage, Range rpm, Range weight) {
+                         Range damage, Range rpm, Range weight, String attachmentId) {
         public Filter {
             if (search == null || ownership == null || attachments == null || locked == null
                     || minimumQuantity == null || minimumQuantity.signum() < 0
@@ -111,12 +139,31 @@ public final class ArmoryQuery {
             types = Set.copyOf(types);
             namespaces = Set.copyOf(namespaces);
             ammoIds = Set.copyOf(ammoIds);
+            attachmentId = attachmentId == null ? "" : attachmentId;
         }
 
         public static Filter all() {
             Range any = new Range(Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY);
             return new Filter("", Set.of(), Set.of(), Set.of(), Set.of(), Ownership.ANY,
-                    Attachments.ANY, Toggle.ANY, false, BigInteger.ZERO, null, any, any, any);
+                    Attachments.ANY, Toggle.ANY, false, BigInteger.ZERO, null, any, any, any, "");
+        }
+
+        public static Filter forKind(ArmoryItemIdentity.Kind kind) {
+            Range any = new Range(Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY);
+            return new Filter("", Set.of(kind), Set.of(), Set.of(), Set.of(), Ownership.ANY,
+                    Attachments.ANY, Toggle.ANY, false, BigInteger.ZERO, null, any, any, any, "");
+        }
+
+        public static Filter forAttachment(String attachmentId) {
+            Range any = new Range(Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY);
+            return new Filter("", Set.of(ArmoryItemIdentity.Kind.GUN), Set.of(), Set.of(), Set.of(),
+                    Ownership.ANY, Attachments.ANY, Toggle.ANY, false, BigInteger.ZERO, null,
+                    any, any, any, attachmentId);
+        }
+
+        public Filter withAttachmentId(String attachmentId) {
+            return new Filter(search, kinds, types, namespaces, ammoIds, ownership, attachments, locked,
+                    favoriteOnly, minimumQuantity, maximumQuantity, damage, rpm, weight, attachmentId);
         }
     }
 

@@ -48,6 +48,8 @@ public final class GunRenderCacheQueue {
     private static final String CACHE_VERSION = "v6";
     private static final int CACHE_TEXTURE_WIDTH = 1536;
     private static final int CACHE_TEXTURE_HEIGHT = 768;
+    private static final float REFERENCE_CONTENT_WIDTH = 500.0F;
+    private static final float REFERENCE_CONTENT_HEIGHT = 160.0F;
     private static final int MAX_CACHE_SIZE = 64;
     private static final int CLEAR_RED = 255;
     private static final int CLEAR_GREEN = 0;
@@ -416,9 +418,14 @@ public final class GunRenderCacheQueue {
         int sourceWidth = Math.max(1, entry.contentWidth);
         int sourceHeight = Math.max(1, entry.contentHeight);
 
-        float widthScale = (float) (width - 4) / (float) sourceWidth;
-        float heightScale = (float) (height - 4) / (float) sourceHeight;
-        float scale = Math.max(0.001F, Math.min(widthScale, heightScale));
+        int inset = Math.max(6, Math.round(Math.min(width, height) * 0.06F));
+        float availableWidth = Math.max(1.0F, width - inset * 2.0F);
+        float availableHeight = Math.max(1.0F, height - inset * 2.0F);
+
+        float fitScale = Math.min(availableWidth / (float) sourceWidth, availableHeight / (float) sourceHeight);
+        float referenceScale = Math.min(availableWidth / REFERENCE_CONTENT_WIDTH,
+                availableHeight / REFERENCE_CONTENT_HEIGHT);
+        float scale = Math.max(0.001F, Math.min(fitScale, referenceScale));
 
         int drawWidth = Math.max(1, Math.round(sourceWidth * scale));
         int drawHeight = Math.max(1, Math.round(sourceHeight * scale));

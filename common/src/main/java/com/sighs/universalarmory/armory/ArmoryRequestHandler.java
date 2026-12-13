@@ -10,7 +10,9 @@ import net.minecraft.world.item.ItemStack;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public final class ArmoryRequestHandler {
     private ArmoryRequestHandler() {
@@ -69,6 +71,17 @@ public final class ArmoryRequestHandler {
     private static CompoundTag snapshot(ArmoryBlockEntity armory, int requestedPage, CompoundTag options) {
         ArmoryStorage storage = armory.storage();
         List<ArmoryEntry> inventory = ArmoryEntries.inventory(storage.entries());
+        int gunCount = 0;
+        int ammoCount = 0;
+        int attachmentCount = 0;
+        for (ArmoryEntry entry : inventory) {
+            switch (entry.kind()) {
+                case GUN -> gunCount++;
+                case AMMO -> ammoCount++;
+                case ATTACHMENT -> attachmentCount++;
+                default -> { }
+            }
+        }
         String source = options.getString("Source");
         List<ArmoryEntry> entries = inventory;
         if (source.equals("CATALOGUE")) {
@@ -77,7 +90,8 @@ public final class ArmoryRequestHandler {
             entries = ArmoryEntries.withCollection(previews(options.getList("Previews", Tag.TAG_COMPOUND),
                     ArmoryEntry.Origin.valueOf(source)), inventory);
         }
-        ArmoryQuery.Page page = ArmoryQuery.select(entries, ArmoryQueryCodec.decode(options),
+        ArmoryQuery.Filter queryFilter = ArmoryQueryCodec.decode(options);
+        ArmoryQuery.Page page = ArmoryQuery.select(entries, queryFilter,
                 ArmoryQueryCodec.values(options, "FavoriteKeys"), ArmoryQueryCodec.sort(options),
                 options.getBoolean("Descending"), requestedPage, ArmoryQueryCodec.pageSize(options));
         CompoundTag result = new CompoundTag();
@@ -86,8 +100,41 @@ public final class ArmoryRequestHandler {
         result.putInt("PageCount", page.pageCount());
         result.putInt("MatchCount", page.total());
         result.putInt("EntryCount", inventory.size());
+        result.putInt("GunCount", gunCount);
+        result.putInt("AmmoCount", ammoCount);
+        result.putInt("AttachmentCount", attachmentCount);
         result.putInt("VariantCount", storage.size());
         result.putString("TotalQuantity", storage.totalQuantity().toString());
+
+        int sourceGuns = 0;
+        int sourceAmmo = 0;
+        int sourceAttachments = 0;
+        int sourceOther = 0;
+        ArmoryItemIdentity.Kind activeKind = queryFilter.kinds().size() == 1
+                ? queryFilter.kinds().iterator().next() : null;
+        Map<String, Integer> sourceTypes = new LinkedHashMap<>();
+        for (ArmoryEntry entry : entries) {
+            switch (entry.kind()) {
+                case GUN -> sourceGuns++;
+                case AMMO -> sourceAmmo++;
+                case ATTACHMENT -> sourceAttachments++;
+                default -> sourceOther++;
+            }
+            if (entry.kind() == activeKind) {
+                String key = entry.kind() == ArmoryItemIdentity.Kind.AMMO ? entry.ammoId() : entry.type();
+                sourceTypes.merge(key == null ? "" : key, 1, Integer::sum);
+            }
+        }
+        CompoundTag kindCounts = new CompoundTag();
+        kindCounts.putInt("GUN", sourceGuns);
+        kindCounts.putInt("AMMO", sourceAmmo);
+        kindCounts.putInt("ATTACHMENT", sourceAttachments);
+        kindCounts.putInt("OTHER", sourceOther);
+        result.put("KindCounts", kindCounts);
+        CompoundTag typeCounts = new CompoundTag();
+        sourceTypes.forEach(typeCounts::putInt);
+        result.put("TypeCounts", typeCounts);
+
         ListTag serialized = new ListTag();
         page.entries().forEach(entry -> serialized.add(serialize(entry)));
         result.put("Entries", serialized);
@@ -95,11 +142,11 @@ public final class ArmoryRequestHandler {
         if (source.equals("HOME")) {
             long seed = options.getLong("RandomSeed");
             result.put("HomeFavorites", homeEntries(ArmoryEntries.withCollection(
-                    previews(options.getList("FavoritePreviews", Tag.TAG_COMPOUND), ArmoryEntry.Origin.FAVORITE), inventory), 2, seed));
+                    previews(options.getList("FavoritePreviews", Tag.TAG_COMPOUND), ArmoryEntry.Origin.FAVORITE), inventory), 3, seed));
             result.put("HomeRecent", homeEntries(ArmoryEntries.withCollection(
                     previews(options.getList("RecentPreviews", Tag.TAG_COMPOUND), ArmoryEntry.Origin.RECENT), inventory), 6, null));
             result.put("HomeCatalogue", homeEntries(ArmoryEntries.withCollection(ArmoryEntries.catalogue(), inventory).stream()
-                    .filter(entry -> entry.kind() == ArmoryItemIdentity.Kind.GUN).toList(), 2, seed + 1));
+                    .filter(entry -> entry.kind() == ArmoryItemIdentity.Kind.GUN).toList(), 4, seed + 1));
         }
         String focusKey = options.getString("FocusKey");
         if (!focusKey.isEmpty()) {

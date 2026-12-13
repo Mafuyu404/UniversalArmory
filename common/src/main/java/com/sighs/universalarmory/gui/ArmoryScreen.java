@@ -5,7 +5,6 @@ import com.sighs.apricityui.init.Document;
 import com.sighs.apricityui.init.Element;
 import com.sighs.apricityui.layout.Position;
 import com.sighs.apricityui.screen.ApricityScreen;
-import com.sighs.apricityui.ui.ContextMenu;
 import com.sighs.universalarmory.apricity.element.GunShowElement;
 import com.sighs.universalarmory.armory.ArmoryClientState;
 import com.sighs.universalarmory.armory.ArmoryEntries;
@@ -64,16 +63,21 @@ public final class ArmoryScreen extends ApricityScreen {
     private final Set<String> selectedKeys = new LinkedHashSet<>();
     private GroupBy groupBy = GroupBy.TYPE;
     private final Set<String> collapsedGroups = new LinkedHashSet<>();
-    private ArmoryQuery.Filter filter = ArmoryQuery.Filter.all();
+    private ArmoryQuery.Filter filter = ArmoryQuery.Filter.forKind(ArmoryItemIdentity.Kind.GUN);
+    private String attachmentFilterLabel = "";
     private ArmoryQuery.Sort sort = ArmoryQuery.Sort.NAME;
     private boolean descending;
     private int pageSize = 6;
     private int detailTab;
     private int attachmentSlot;
-    private int resultsScroll;
+    private String attachmentSearch = "";
     private int depositPage;
+    private String depositSearch = "";
     private int materialPage;
     private int viewportHeight;
+    private Element contextMenuLayer;
+    private final Map<Page, ArmoryQuery.Filter> pageFilters = new java.util.EnumMap<>(Page.class);
+    private Page filterPage = Page.HOME;
 
 
 
@@ -84,6 +88,9 @@ public final class ArmoryScreen extends ApricityScreen {
     private CompoundTag requestedOptions;
     private int requestedPage = -1;
     private ItemStack previewStack;
+    private ItemStack importPreviewStack;
+    private String importDraft = "";
+    private String importError = "";
     private String detailCodeDraft = "";
     private boolean equipmentPending;
     private DialogWindow equipmentDialog;
@@ -192,7 +199,6 @@ public final class ArmoryScreen extends ApricityScreen {
         closeEquipmentDialog();
         previewStack = null;
         detailCodeDraft = "";
-        resultsScroll = 0;
         selectMode = false;
         selectedKeys.clear();
         history.push(route);
@@ -202,8 +208,14 @@ public final class ArmoryScreen extends ApricityScreen {
 
     private void changePage(int direction) {
         if (!equipmentPending) {
-            resultsScroll = 0;
             route = new Route(route.page, route.entry, Math.max(0, route.index + direction));
+            renderPage();
+        }
+    }
+
+    private void changePageTo(int page) {
+        if (!equipmentPending) {
+            route = new Route(route.page, route.entry, Math.max(0, page));
             renderPage();
         }
     }
@@ -271,24 +283,66 @@ public final class ArmoryScreen extends ApricityScreen {
     }
 
     private int fittedPageSize() {
+        int width = (int) document.getViewportSize().width();
         int height = (int) document.getViewportSize().height();
-        int results = Math.max(100, height - 270);
-        int rows = Math.max(1, (results + 4) / 104);
-        int columns = switch (view) {
-            case COMPACT -> 8;
-            case LIST, TABLE -> 1;
-            default -> 6;
-        };
-        int size = rows * columns;
-        if (grouped) {
-            size = Math.max(columns, size - columns);
+        int resultWidth = Math.max(360, width - 276);
+        int resultHeight = Math.max(180, height - 312);
+        boolean gunOnly = filter.kinds().size() == 1 && filter.kinds().contains(ArmoryItemIdentity.Kind.GUN);
+        boolean singleKind = filter.kinds().size() == 1;
+        boolean ammoOnly = filter.kinds().size() == 1 && filter.kinds().contains(ArmoryItemIdentity.Kind.AMMO);
+        int columns;
+        int rowHeight;
+        int cardWidth;
+        if (view == View.LIST) {
+            columns = 1;
+            rowHeight = 62;
+            cardWidth = resultWidth;
+        } else if (view == View.TABLE) {
+            columns = 1;
+            rowHeight = 36;
+            cardWidth = resultWidth;
+        } else if (gunOnly) {
+            cardWidth = view == View.COMPACT ? 170 : 230;
+            columns = Math.max(2, (resultWidth - 12) / cardWidth);
+            rowHeight = view == View.COMPACT ? 128 : 184;
+        } else if (ammoOnly) {
+            cardWidth = view == View.COMPACT ? 160 : 195;
+            columns = Math.max(2, (resultWidth - 12) / cardWidth);
+            rowHeight = 68;
+        } else if (singleKind) {
+            cardWidth = view == View.COMPACT ? 190 : 240;
+            columns = Math.max(2, (resultWidth - 12) / cardWidth);
+            rowHeight = ammoOnly ? 68 : 66;
+        } else {
+            cardWidth = view == View.COMPACT ? 170 : 230;
+            columns = Math.max(2, (resultWidth - 12) / cardWidth);
+            rowHeight = 184;
         }
-        return Math.min(60, size);
+        int rows = Math.max(2, resultHeight / rowHeight + 1);
+        return Math.max(columns, Math.min(160, rows * columns));
+    }
+
+    private ArmoryQuery.Filter defaultFilter(Page page) {
+        return page == Page.INVENTORY || page == Page.CATALOGUE
+                ? ArmoryQuery.Filter.forKind(ArmoryItemIdentity.Kind.GUN) : ArmoryQuery.Filter.all();
+    }
+
+    private void syncFilterScope() {
+        if (route.page == filterPage) {
+            return;
+        }
+        pageFilters.put(filterPage, filter);
+        filterPage = route.page;
+        filter = pageFilters.getOrDefault(route.page, defaultFilter(route.page));
     }
 
     private void renderPage() {
         if (document == null) {
             return;
+        }
+        syncFilterScope();
+        if (route.page == Page.FAVORITE && filter.favoriteOnly()) {
+            filter = withFilter(filter.search(), filter.kinds(), filter.types(), filter.ownership(), false);
         }
         int fitted = fittedPageSize();
         if (pageSize != fitted) {
@@ -298,7 +352,7 @@ public final class ArmoryScreen extends ApricityScreen {
         requestQuery();
         updateFocusedEntry();
         Document.runWithContext(document, () -> {
-            ContextMenu.closeActive();
+            closeContextMenu();
             Element content = element("content");
             content.setInnerHTML("");
             element("page-title").setTextContent(pageTitle());
@@ -307,7 +361,12 @@ public final class ArmoryScreen extends ApricityScreen {
             element("connection").setTextContent(ArmoryClientState.position() == null ? "预览模式" : "已绑定军械库");
             CompoundTag snapshot = ArmoryClientState.snapshot();
             element("summary").setTextContent("配置 " + snapshot.getInt("EntryCount") + " · 总量 " + snapshot.getString("TotalQuantity"));
-            message(snapshot.contains("Error") ? snapshot.getString("Error") : "左键查看详情，右键打开快捷菜单。");
+            message(snapshot.contains("Error") ? snapshot.getString("Error") : "左键打开枪械详情或条目操作菜单，右键打开快捷菜单。");
+            boolean browserPage = route.page == Page.INVENTORY || route.page == Page.CATALOGUE
+                    || route.page == Page.FAVORITE || route.page == Page.RECENT;
+            if (browserPage && !filter.attachmentId().isBlank()) {
+                element("message").setTextContent("仅显示可使用「" + attachmentFilterLabel + "」的枪械");
+            }
             switch (route.page) {
                 case HOME -> renderHome(content);
                 case DETAIL -> renderDetails(content, route.entry);
@@ -344,6 +403,9 @@ public final class ArmoryScreen extends ApricityScreen {
             }
             return remote.equals(page.name()) ? remoteEntries("Entries") : List.of();
         }
+        if (page == Page.HOME) {
+            return List.of();
+        }
         if (page == Page.INVENTORY) {
             return List.of();
         }
@@ -370,6 +432,13 @@ public final class ArmoryScreen extends ApricityScreen {
 
 
     private void openDetails(ArmoryEntry entry) {
+        if (entry == null) {
+            return;
+        }
+        if (entry.kind() != ArmoryItemIdentity.Kind.GUN) {
+            openEntryActions(entry);
+            return;
+        }
         closeEquipmentDialog();
         history.push(route);
         RecentViews.record(entry.stack());
@@ -379,42 +448,131 @@ public final class ArmoryScreen extends ApricityScreen {
         renderPage();
     }
 
+    private void activateEntry(ArmoryEntry entry) {
+        if (selectMode) {
+            if (!selectedKeys.remove(entry.key())) {
+                selectedKeys.add(entry.key());
+            }
+            renderPage();
+            return;
+        }
+        openDetails(entry);
+    }
+
+    private void openEntryActions(ArmoryEntry entry) {
+        if (entry == null) {
+            return;
+        }
+        var viewport = document.getViewportSize();
+        contextMenu(entry, new Position(viewport.width() / 2 - 150, viewport.height() / 2 - 120));
+    }
+
     private boolean owns(ArmoryEntry entry) {
         return !entry.inventoryIds().isEmpty() && entry.origin() != ArmoryEntry.Origin.CATALOGUE;
     }
 
     private void contextMenu(ArmoryEntry entry, Position position) {
-        List<ContextMenu.Item> items = new ArrayList<>();
-        items.add(ContextMenu.Item.header(entry.name()));
+        closeContextMenu();
+        boolean owned = owns(entry);
+        Element layer = node(document.body, "div", "ua-menu-layer", "");
+        Element menu = node(layer, "div", "menu ua-context-menu", "");
+        node(menu, "div", "menu-label", typeLabel(entry) + " · " + entry.name());
         if (entry.kind() == ArmoryItemIdentity.Kind.GUN) {
-            items.add(ContextMenu.Item.action("枪械详情 / 配件预览", () -> openDetails(entry)));
-            items.add(ContextMenu.Item.action("复制改枪码", () -> copyCode(entry)));
-            items.add(ContextMenu.Item.action("领取同型弹药", () -> supplyAmmo(entry)));
-            items.add(ContextMenu.Item.action("制作同型弹药", () -> openCraftDialog(ammoEntry(entry), null)));
-            if (owns(entry)) {
-                ContextMenu.Item reload = ContextMenu.Item.action("消耗弹药补满弹匣", () -> submitEquipment("reload", entry, new CompoundTag()));
-                items.add(equipmentPending ? reload.disabled() : reload);
+            menuItem(menu, "打开详情", "Enter", true, () -> openDetails(entry));
+            menuItem(menu, "复制改枪码", "Ctrl+C", true, () -> copyCode(entry));
+            menuSeparator(menu);
+            menuItem(menu, "领取同型弹药", "", true, () -> supplyAmmo(entry));
+            menuItem(menu, "制作同型弹药", "", true, () -> openCraftDialog(ammoEntry(entry), null));
+            if (owned) {
+                menuItem(menu, "消耗弹药补满弹匣", "R", !equipmentPending,
+                        () -> submitEquipment("reload", entry, new CompoundTag()));
             }
         }
+        if (entry.kind() == ArmoryItemIdentity.Kind.ATTACHMENT) {
+            menuItem(menu, "图鉴中可用枪械", "", true, () -> showCompatibleGuns(entry, Page.CATALOGUE));
+            menuItem(menu, "库存中可用枪械", "", true, () -> showCompatibleGuns(entry, Page.INVENTORY));
+            menuSeparator(menu);
+        }
         if (Favorites.global().supports(entry.stack())) {
-            items.add(ContextMenu.Item.action(Favorites.global().containsFavorite(entry.stack()) ? "取消收藏" : "收藏配置", () -> toggleFavorite(entry)));
+            menuItem(menu, Favorites.global().containsFavorite(entry.stack()) ? "取消收藏" : "收藏配置", "*", true,
+                    () -> toggleFavorite(entry));
         }
         if (entry.kind() != ArmoryItemIdentity.Kind.OTHER) {
-            items.add(ContextMenu.Item.action(entry.kind() == ArmoryItemIdentity.Kind.GUN ? "添置此枪械配置…" : "制作此军备…", () -> openCraftDialog(entry, null)));
+            menuItem(menu, entry.kind() == ArmoryItemIdentity.Kind.GUN ? "添置此枪械配置…" : "制作此军备…", "", true,
+                    () -> openCraftDialog(entry, null));
         }
-        if (owns(entry)) {
-            items.add(ContextMenu.Item.action("取出一件", () -> withdraw(entry, 1)));
-            items.add(ContextMenu.Item.action("取出一组", () -> withdraw(entry, entry.stack().getMaxStackSize())));
+        if (owned) {
+            menuSeparator(menu);
+            menuItem(menu, "取出一件", "1", true, () -> withdraw(entry, 1));
+            menuItem(menu, "取出一组", "Shift", true, () -> withdraw(entry, entry.stack().getMaxStackSize()));
         }
         if (entry.origin() == ArmoryEntry.Origin.RECENT) {
-            items.add(ContextMenu.Item.action("移出最近浏览", () -> {
+            menuSeparator(menu);
+            menuItemDanger(menu, "移出最近浏览", "Del", () -> {
                 RecentViews.remove(entry.stack());
                 renderPage();
-            }));
+            });
         }
-        ContextMenu.show(document, position, items, new ContextMenu.Options("ua-context-menu",
-                "background:var(--surface);color:var(--ink);border:2px solid var(--edge);", null));
+        layer.addEventListener("click", event -> closeContextMenu());
+        menu.addEventListener("click", event -> event.stopPropagation());
+        contextMenuLayer = layer;
+        menu.setAttribute("style", "left:" + Math.round(position.x) + "px;top:" + Math.round(position.y) + "px;");
+        var viewport = document.getViewportSize();
+        var rect = menu.getBoundingClientRect();
+        double left = Math.max(8, Math.min(position.x, viewport.width() - rect.width - 8));
+        double top = Math.max(8, Math.min(position.y, viewport.height() - rect.height - 8));
+        menu.setAttribute("style", "left:" + Math.round(left) + "px;top:" + Math.round(top) + "px;");
     }
+
+    private void menuItem(Element menu, String label, String shortcut, boolean enabled, Runnable action) {
+        Element item = node(menu, "div", "menu-item" + (enabled ? "" : " disabled"), "");
+        item.setAttribute("tabindex", enabled ? "0" : "-1");
+        node(item, "span", "", label);
+        if (shortcut != null && !shortcut.isBlank()) {
+            node(item, "span", "menu-shortcut", shortcut);
+        }
+        if (enabled) {
+            item.addEventListener("click", event -> {
+                event.stopPropagation();
+                closeContextMenu();
+                try {
+                    action.run();
+                } catch (IllegalArgumentException exception) {
+                    message(exception.getMessage());
+                }
+            });
+        }
+    }
+
+    private void menuItemDanger(Element menu, String label, String shortcut, Runnable action) {
+        Element item = node(menu, "div", "menu-item", "");
+        item.setAttribute("tabindex", "0");
+        node(item, "span", "text-danger", label);
+        if (shortcut != null && !shortcut.isBlank()) {
+            node(item, "span", "menu-shortcut", shortcut);
+        }
+        item.addEventListener("click", event -> {
+            event.stopPropagation();
+            closeContextMenu();
+            try {
+                action.run();
+            } catch (IllegalArgumentException exception) {
+                message(exception.getMessage());
+            }
+        });
+    }
+
+    private void menuSeparator(Element menu) {
+        node(menu, "div", "menu-separator", "");
+    }
+
+    private void closeContextMenu() {
+        if (contextMenuLayer != null) {
+            contextMenuLayer.remove();
+            contextMenuLayer = null;
+        }
+    }
+
 
 
 
@@ -426,77 +584,107 @@ public final class ArmoryScreen extends ApricityScreen {
             node(parent, "p", "form-help", "该枪械没有可改装槽位。");
             return;
         }
-        attachmentSlot = Math.min(attachmentSlot, slots.size() - 1);
+        attachmentSlot = Math.max(0, Math.min(attachmentSlot, slots.size() - 1));
         Element slotTabs = node(parent, "div", "ua-slot-tabs", "");
         for (int i = 0; i < slots.size(); i++) {
             int index = i;
-            Element control = button(slotTabs, slots.get(i).name(), () -> {
+            Element control = button(slotTabs, slotLabel(slots.get(i)), () -> {
                 attachmentSlot = index;
+                attachmentSearch = "";
                 renderPage();
             });
             if (i == attachmentSlot) control.setAttribute("class", "button active");
         }
-        for (AttachmentType type : List.of(slots.get(attachmentSlot))) {
-            Element panel = node(parent, "div", "ua-attachment-slot", "");
-            GunEntry.SlotInfo slot = model.getSlot(type);
-            node(panel, "strong", "", type.name() + " · " + (slot.getEffectiveId() == null ? "空槽位" : slot.getEffectiveId()));
-            List<ItemStack> compatible = AttachmentItem.fillItemCategory(type).stream()
-                    .filter(stack -> AttachmentUtils.canAttach(shown, stack))
-                    .sorted(java.util.Comparator.comparing(stack -> stack.getHoverName().getString())).toList();
-            node(panel, "div", "ua-anno", "兼容配件 · " + compatible.size() + " 件");
-            Element list = node(panel, "div", "ua-attach-list", "");
-            Set<String> seen = new LinkedHashSet<>();
-            int shownCount = 0;
-            for (ItemStack candidate : compatible) {
-                String id = IAttachment.getIAttachmentOrNull(candidate).getAttachmentId(candidate).toString();
-                if (!seen.add(id)) {
-                    continue;
-                }
-                if (shownCount++ >= 6) {
-                    node(panel, "p", "form-help", "仅显示前 6 项，先选择槽位再挑配件。");
-                    break;
-                }
-                Element row = node(list, "div", "ua-attach-row", "");
-                Element icon = node(row, "div", "ua-slot-icon", "");
-                ItemStack iconStack = candidate.copy();
-                iconStack.setCount(1);
-                Element iconPreview = preview(icon, iconStack);
-                iconPreview.setAttribute("class", "ua-slot-icon-item");
-                Element main = node(row, "div", "ua-attach-main", "");
-                node(main, "span", "ua-slot-name",
-                        attachmentName(net.minecraft.resources.ResourceLocation.tryParse(id)));
-                node(main, "span", "ua-slot-slot", id);
-                Element buttons = node(row, "div", "ua-attach-actions", "");
-                ItemStack fixed = candidate.copy();
-                fixed.setCount(1);
-                button(buttons, "预览", () -> {
-                    ItemStack copy = shown.copy();
-                    if (!AttachmentUtils.installAttachmentLikeRefit(copy, fixed, null)) {
-                        throw new IllegalArgumentException("无法预览安装该配件");
-                    }
-                    previewStack = copy;
-                    renderPage();
-                }).setDisabled(gun.hasAttachmentLock(shown));
-                button(buttons, "安装", () -> {
-                    CompoundTag operation = new CompoundTag();
-                    operation.putString("Attachment", id);
-                    submitEquipment("install", entry, operation);
-                }).setDisabled(!owns(entry) || entry.attachmentLocked() || equipmentPending);
+        AttachmentType type = slots.get(attachmentSlot);
+        Element panel = node(parent, "div", "ua-attachment-slot", "");
+        GunEntry.SlotInfo slot = model.getSlot(type);
+        Element head = node(panel, "div", "ua-attach-head", "");
+        Element headText = node(head, "div", "ua-attach-head-text", "");
+        node(headText, "strong", "", slotLabel(type) + " · " + (isEmptySlot(slot)
+                ? "空槽位" : attachmentName(slot.getEffectiveId())));
+        node(headText, "span", "ua-anno", isEmptySlot(slot)
+                ? "未安装配件" : String.valueOf(slot.getEffectiveId()));
+        List<ItemStack> compatible = AttachmentItem.fillItemCategory(type).stream()
+                .filter(stack -> AttachmentUtils.canAttach(shown, stack))
+                .sorted(java.util.Comparator.comparing(stack -> stack.getHoverName().getString())).toList();
+        Element searchRow = node(panel, "div", "ua-attach-search", "");
+        Element search = node(searchRow, "input", "form-input", "");
+        search.setAttribute("type", "text");
+        search.setAttribute("placeholder", "搜索兼容配件 / ID");
+        search.setValue(attachmentSearch);
+        search.addEventListener("change", event -> {
+            attachmentSearch = search.getValue();
+            renderPage();
+        });
+        Element clear = button(searchRow, "清空", () -> {
+            attachmentSearch = "";
+            renderPage();
+        });
+        clear.setDisabled(attachmentSearch.isBlank());
+        String query = attachmentSearch.strip().toLowerCase(Locale.ROOT);
+        List<ItemStack> filtered = compatible.stream().filter(candidate -> {
+            if (query.isEmpty()) {
+                return true;
             }
-            Element actions = node(panel, "div", "ua-actions", "");
-            button(actions, "预览拆下", () -> {
+            String name = candidate.getHoverName().getString().toLowerCase(Locale.ROOT);
+            IAttachment attachment = IAttachment.getIAttachmentOrNull(candidate);
+            String id = attachment == null ? "" : attachment.getAttachmentId(candidate).toString().toLowerCase(Locale.ROOT);
+            return name.contains(query) || id.contains(query);
+        }).toList();
+        node(panel, "div", "ua-attach-count", "兼容配件 " + compatible.size() + " 件 · 当前显示 " + filtered.size() + " 件");
+        Element list = node(panel, "div", "ua-attach-list", "");
+        Set<String> seen = new LinkedHashSet<>();
+        for (ItemStack candidate : filtered) {
+            IAttachment attachment = IAttachment.getIAttachmentOrNull(candidate);
+            if (attachment == null) {
+                continue;
+            }
+            String id = attachment.getAttachmentId(candidate).toString();
+            if (!seen.add(id)) {
+                continue;
+            }
+            Element row = node(list, "div", "ua-attach-row", "");
+            Element icon = node(row, "div", "ua-slot-icon", "");
+            ItemStack iconStack = candidate.copy();
+            iconStack.setCount(1);
+            Element iconPreview = preview(icon, iconStack);
+            iconPreview.setAttribute("class", "ua-slot-icon-item");
+            Element main = node(row, "div", "ua-attach-main", "");
+            node(main, "span", "ua-slot-name", attachmentName(net.minecraft.resources.ResourceLocation.tryParse(id)));
+            node(main, "span", "ua-slot-slot", id);
+            Element buttons = node(row, "div", "ua-attach-actions", "");
+            ItemStack fixed = candidate.copy();
+            fixed.setCount(1);
+            button(buttons, "预览", () -> {
                 ItemStack copy = shown.copy();
-                IGun.getIGunOrNull(copy).unloadAttachment(copy, type);
+                if (!AttachmentUtils.installAttachmentLikeRefit(copy, fixed, null)) {
+                    throw new IllegalArgumentException("无法预览安装该配件");
+                }
                 previewStack = copy;
                 renderPage();
-            }).setDisabled(gun.getAttachment(shown, type).isEmpty() || gun.hasAttachmentLock(shown));
-            button(actions, "拆卸到库存", () -> {
+            }).setDisabled(gun.hasAttachmentLock(shown));
+            button(buttons, "安装", () -> {
                 CompoundTag operation = new CompoundTag();
-                operation.putString("Slot", type.name());
-                submitEquipment("uninstall", entry, operation);
-            }).setDisabled(!owns(entry) || entry.attachmentLocked() || equipmentPending
-                    || IGun.getIGunOrNull(entry.stack()).getAttachment(entry.stack(), type).isEmpty());
+                operation.putString("Attachment", id);
+                submitEquipment("install", entry, operation);
+            }).setDisabled(!owns(entry) || entry.attachmentLocked() || equipmentPending);
         }
+        if (filtered.isEmpty()) {
+            node(panel, "p", "form-help", compatible.isEmpty() ? "该槽位没有兼容配件。" : "没有匹配的配件，清空搜索后重试。");
+        }
+        Element actions = node(panel, "div", "ua-attach-footer", "");
+        button(actions, "预览拆下", () -> {
+            ItemStack copy = shown.copy();
+            IGun.getIGunOrNull(copy).unloadAttachment(copy, type);
+            previewStack = copy;
+            renderPage();
+        }).setDisabled(gun.getAttachment(shown, type).isEmpty() || gun.hasAttachmentLock(shown));
+        button(actions, "拆卸到库存", () -> {
+            CompoundTag operation = new CompoundTag();
+            operation.putString("Slot", type.name());
+            submitEquipment("uninstall", entry, operation);
+        }).setDisabled(!owns(entry) || entry.attachmentLocked() || equipmentPending
+                || IGun.getIGunOrNull(entry.stack()).getAttachment(entry.stack(), type).isEmpty());
     }
 
     private void previewCode(ArmoryEntry entry, String text) {
@@ -518,24 +706,34 @@ public final class ArmoryScreen extends ApricityScreen {
             return;
         }
         closeEquipmentDialog();
-        equipmentDialog = DialogWindow.open(document, DialogWindow.Options.of("添置 / 制作 · " + entry.name(), 620, 460, true), null);
-        equipmentDialog.window().setAttribute("class", equipmentDialog.window().getAttribute("class") + " ua-equipment-dialog");
+        double width = Math.min(760, document.getViewportSize().width() - 64);
+        double height = Math.min(680, document.getViewportSize().height() - 72);
+        equipmentDialog = DialogWindow.open(document,
+                DialogWindow.Options.of("添置 / 制作 · " + entry.name(), width, height, true), null);
+        equipmentDialog.window().setAttribute("class", equipmentDialog.window().getAttribute("class")
+                + " ua-equipment-dialog");
         Element body = equipmentDialog.content();
-        body.setAttribute("style", "padding:10px;overflow:hidden;min-height:0;");
+        body.setAttribute("class", body.getAttribute("class") + " ua-dialog-body");
+        Element scroll = node(body, "div", "ua-dialog-scroll", "");
+        Element footer = node(body, "div", "ua-dialog-footer", "");
         List<Recipe<?>> recipes = ArmoryRecipeQueries.forItem(minecraft == null ? null : minecraft.level, entry.stack());
-        node(body, "p", "form-help", "产物存入当前军械库，材料优先从军械库取用，不足时使用背包材料。配方材料由服务端核验。");
+        node(scroll, "p", "ua-dialog-hint", "产物存入当前军械库；材料优先从军械库取用，不足时使用背包材料，配方由服务端核验。");
         if (recipes.isEmpty()) {
-            node(body, "p", "alert alert-warning", "当前没有可用的军备制作配方；不会凭空生成物品。");
+            node(scroll, "p", "alert alert-warning", "当前没有可用的军备制作配方；不会凭空生成物品。");
+            Element emptyFooter = node(footer, "div", "ua-dialog-footer-actions", "");
+            button(emptyFooter, "关闭", this::closeEquipmentDialog);
             return;
         }
-        Element select = node(body, "select", "form-select", "");
+        Element selectRow = node(scroll, "div", "ua-dialog-field", "");
+        node(selectRow, "label", "form-label", "选择配方");
+        Element select = node(selectRow, "select", "form-select", "");
         for (Recipe<?> recipe : recipes) {
             ItemStack output = recipe.getResultItem(minecraft.level.registryAccess());
-            option(select, recipe.getId().toString(), recipe.getId() + " → " + output.getCount() + " 件 / 批");
+            option(select, recipe.getId().toString(), output.getHoverName().getString() + " ×" + output.getCount() + " / 批");
         }
         select.setValue(recipes.get(0).getId().toString());
-        Element description = node(body, "div", "ua-recipe-materials", "");
-        Element materialControls = node(body, "div", "ua-actions", "");
+        Element description = node(scroll, "div", "ua-recipe-materials", "");
+        Element materialControls = node(scroll, "div", "ua-material-controls", "");
         Element materialLabel = node(materialControls, "span", "ua-meta", "");
         Runnable showMaterials = () -> {
             description.setInnerHTML("");
@@ -560,12 +758,12 @@ public final class ArmoryScreen extends ApricityScreen {
                 ingredientDescription(description, ingredients.get(i), counts.get(i));
             }
         };
-        button(materialControls, "上一组材料", () -> { materialPage--; showMaterials.run(); });
-        button(materialControls, "下一组材料", () -> { materialPage++; showMaterials.run(); });
+        button(materialControls, "上一组", () -> { materialPage--; showMaterials.run(); });
+        button(materialControls, "下一组", () -> { materialPage++; showMaterials.run(); });
         select.addEventListener("change", event -> { materialPage = 0; showMaterials.run(); });
         materialPage = 0;
         showMaterials.run();
-        Element row = node(body, "div", "ua-form-row", "");
+        Element row = node(scroll, "div", "ua-form-row", "");
         node(row, "label", "form-label", "制作批数");
         Element batches = node(row, "input", "form-input", "");
         batches.setAttribute("type", "number");
@@ -576,9 +774,12 @@ public final class ArmoryScreen extends ApricityScreen {
         boolean includeCode = entry.kind() == ArmoryItemIdentity.Kind.GUN
                 && (blueprint != null || entry.origin() != ArmoryEntry.Origin.CATALOGUE);
         if (includeCode) {
-            node(body, "p", "form-help", "将保留当前配件配置；额外配件也需要真实材料，替换下的配件退回库存。");
+            node(scroll, "p", "form-help", "将保留当前配件配置；额外配件也需要真实材料，替换下的配件退回库存。");
         }
-        button(body, "确认制作并存入", () -> {
+        Element summary = node(footer, "span", "ua-dialog-note", "单次 1-64 批 · 可重复制作");
+        Element footerActions = node(footer, "div", "ua-dialog-footer-actions", "");
+        button(footerActions, "取消", this::closeEquipmentDialog);
+        Element confirm = button(footerActions, "确认制作并存入", () -> {
             int amount = Integer.parseInt(batches.getValue().strip());
             if (amount < 1 || amount > 64) {
                 throw new IllegalArgumentException("单次批数必须为 1 至 64，可重复制作");
@@ -590,7 +791,9 @@ public final class ArmoryScreen extends ApricityScreen {
                 operation.putString("Code", GunTemplateCodecs.share().exportCode(configured, entry.name()));
             }
             submitEquipment("craft", entry, operation);
-        }).setDisabled(ArmoryClientState.position() == null || equipmentPending);
+        });
+        confirm.setAttribute("class", "button button-normal button-small ua-primary");
+        confirm.setDisabled(ArmoryClientState.position() == null || equipmentPending);
     }
 
     private void ingredientDescription(Element parent, Ingredient ingredient, int count) {
@@ -648,32 +851,119 @@ public final class ArmoryScreen extends ApricityScreen {
 
 
 
-    private void playerInventory(Element content) {
-        if (minecraft == null || minecraft.player == null) {
+    private void openDepositDialog() {
+        if (ArmoryClientState.position() == null) {
+            message("请先右键绑定一个军械库，再从背包存入。");
             return;
         }
+        if (minecraft == null || minecraft.player == null) {
+            message("需要进入世界后才能读取玩家背包。");
+            return;
+        }
+        closeEquipmentDialog();
+        int available = 0;
+        if (minecraft != null && minecraft.player != null) {
+            for (int slot = 0; slot < minecraft.player.getInventory().getContainerSize(); slot++) {
+                if (!minecraft.player.getInventory().getItem(slot).isEmpty()) {
+                    available++;
+                }
+            }
+        }
+        int rows = Math.max(1, Math.min(25, available) / 4 + (Math.min(25, available) % 4 == 0 ? 0 : 1));
+        double width = Math.min(960, document.getViewportSize().width() - 64);
+        double height = Math.min(700, Math.max(380, 300 + rows * 64));
+        equipmentDialog = DialogWindow.open(document,
+                DialogWindow.Options.of("背包存入军械库", width, height, true), null);
+        equipmentDialog.window().setAttribute("class", equipmentDialog.window().getAttribute("class")
+                + " ua-equipment-dialog ua-deposit-dialog");
+        Element body = equipmentDialog.content();
+        body.setAttribute("class", body.getAttribute("class") + " ua-dialog-body");
+        renderDepositBody(body);
+    }
+
+    private void renderDepositBody(Element body) {
+        body.setInnerHTML("");
         List<Integer> slots = new ArrayList<>();
-        for (int slot = 0; slot < minecraft.player.getInventory().getContainerSize(); slot++) {
-            if (!minecraft.player.getInventory().getItem(slot).isEmpty()) slots.add(slot);
+        if (minecraft != null && minecraft.player != null) {
+            String query = depositSearch.strip().toLowerCase(Locale.ROOT);
+            for (int slot = 0; slot < minecraft.player.getInventory().getContainerSize(); slot++) {
+                ItemStack stack = minecraft.player.getInventory().getItem(slot);
+                if (stack.isEmpty()) {
+                    continue;
+                }
+                String name = stack.getHoverName().getString() + " " + ForgeRegistries.ITEMS.getKey(stack.getItem());
+                if (query.isEmpty() || name.toLowerCase(Locale.ROOT).contains(query)) {
+                    slots.add(slot);
+                }
+            }
         }
-        int pages = Math.max(1, (slots.size() + 3) / 4);
-        depositPage = Math.min(depositPage, pages - 1);
-        Element panel = node(content, "section", "panel ua-inventory-player", "");
-        Element header = node(panel, "div", "panel-header", "玩家背包 · 存入 " + (depositPage + 1) + "/" + pages);
-        button(header, "上一组", () -> {
-            depositPage--;
+        Element header = node(body, "div", "ua-dialog-intro", "");
+        node(header, "div", "ua-dialog-lead", "从玩家背包存入");
+        node(header, "p", "ua-dialog-hint", "点击物品整组存入当前军械库；存入后物品归军械库所有，可随时取回。");
+        Element searchRow = node(body, "div", "ua-toolbar-row ua-deposit-search", "");
+        Element search = node(searchRow, "input", "form-input ua-search", "");
+        search.setAttribute("type", "text");
+        search.setAttribute("placeholder", "搜索背包物品");
+        search.setValue(depositSearch);
+        search.addEventListener("change", event -> {
+            depositSearch = search.getValue();
+            depositPage = 0;
+            renderDepositBody(body);
+        });
+        Element count = node(searchRow, "span", "ua-toolbar-label", "可存入 " + slots.size() + " 件");
+        count.setAttribute("class", "ua-deposit-count");
+        Element actions = node(searchRow, "div", "ua-deposit-actions", "");
+        button(actions, "存入全部", () -> {
+            if (slots.isEmpty()) {
+                message("背包没有可存入的物品。");
+                return;
+            }
+            for (int slot : List.copyOf(slots)) {
+                ArmoryNetwork.request("deposit", slot, "", Integer.MAX_VALUE, route.index);
+            }
+            depositSearch = "";
+            closeEquipmentDialog();
             renderPage();
-        }).setDisabled(depositPage == 0);
-        button(header, "下一组", () -> {
-            depositPage++;
-            renderPage();
-        }).setDisabled(depositPage + 1 >= pages);
-        Element body = node(panel, "div", "panel-body ua-actions", "");
-        for (int index : slots.stream().skip(depositPage * 4L).limit(4).toList()) {
+            message("已提交背包存入请求，物品会逐组进入军械库。");
+        }).setDisabled(ArmoryClientState.position() == null);
+        button(actions, "关闭", this::closeEquipmentDialog);
+
+        if (slots.isEmpty()) {
+            emptyState(body, depositSearch.isBlank() ? "背包空空如也" : "没有匹配的背包物品",
+                    depositSearch.isBlank() ? "拾取或领取物品后再来存入" : "清空搜索后重试");
+            return;
+        }
+        int pageSize = 25;
+        int pages = Math.max(1, (slots.size() + pageSize - 1) / pageSize);
+        depositPage = Math.floorMod(depositPage, pages);
+        Element grid = node(body, "div", "ua-deposit-grid", "");
+        for (int index : slots.subList(depositPage * pageSize, Math.min(slots.size(), (depositPage + 1) * pageSize))) {
             ItemStack stack = minecraft.player.getInventory().getItem(index);
-            button(body, stack.getHoverName().getString() + " ×" + stack.getCount(),
-                    () -> ArmoryNetwork.request("deposit", index, "", Integer.MAX_VALUE, route.index));
+            Element card = node(grid, "div", "ua-deposit-slot", "");
+            card.setAttribute("tabindex", "0");
+            Element preview = preview(card, stack);
+            preview.setAttribute("class", "ua-deposit-preview");
+            Element info = node(card, "div", "ua-deposit-info", "");
+            node(info, "span", "ua-deposit-name", stack.getHoverName().getString());
+            node(info, "span", "ua-deposit-meta", "x" + stack.getCount() + " · 点击存入");
+            card.addEventListener("click", event -> {
+                ArmoryNetwork.request("deposit", index, "", Integer.MAX_VALUE, route.index);
+                closeEquipmentDialog();
+                renderPage();
+                message("已提交存入：" + stack.getHoverName().getString() + " x" + stack.getCount());
+            });
         }
+        Element pager = node(body, "div", "ua-deposit-pager", "");
+        node(pager, "span", "", "背包第 " + (depositPage + 1) + " / " + pages + " 页");
+        Element pagerActions = node(pager, "div", "ua-pager-actions", "");
+        pageButton(pagerActions, "‹", () -> {
+            depositPage--;
+            renderDepositBody(body);
+        }).setDisabled(depositPage <= 0);
+        pageButton(pagerActions, "›", () -> {
+            depositPage++;
+            renderDepositBody(body);
+        }).setDisabled(depositPage + 1 >= pages);
     }
 
     private void withdraw(ArmoryEntry entry, int count) {
@@ -814,7 +1104,7 @@ public final class ArmoryScreen extends ApricityScreen {
     }
 
     private void panelHead(Element panel, String title, String actionLabel, Runnable action) {
-        Element head = node(panel, "div", "panel-header", "");
+        Element head = node(panel, "div", "panel-header" + (actionLabel == null ? "" : " has-action"), "");
         node(head, "span", "ua-panel-title", title);
         if (actionLabel != null) {
             button(head, actionLabel, action);
@@ -826,23 +1116,63 @@ public final class ArmoryScreen extends ApricityScreen {
     }
 
     private void statTile(Element parent, String value, String label) {
-        Element tile = node(parent, "div", "ua-stat", "");
-        node(tile, "span", "ua-stat-value", value);
-        node(tile, "span", "ua-stat-label", label);
+        Element tile = node(parent, "div", "stat ua-stat", "");
+        node(tile, "div", "stat-value", value);
+        node(tile, "div", "stat-label", label);
     }
 
     private void emptyState(Element parent, String title, String text) {
-        Element box = node(parent, "div", "ua-empty", "");
-        node(box, "strong", "", title);
-        node(box, "span", "", text);
+        emptyState(parent, title, text, null, null);
+    }
+
+    private void emptyState(Element parent, String title, String text, String actionLabel, Runnable action) {
+        Element box = node(parent, "div", "empty-state ua-empty", "");
+        node(box, "div", "empty-state-icon ua-empty-icon", "");
+        node(box, "div", "empty-state-title", title);
+        node(box, "p", "empty-state-text", text);
+        if (actionLabel != null && action != null) {
+            Element actions = node(box, "div", "empty-state-actions ua-empty-actions", "");
+            Element control = button(actions, actionLabel, action);
+            control.setAttribute("class", "button button-normal button-small ua-empty-action");
+        }
     }
 
     private String typeLabel(ArmoryEntry entry) {
         if (entry.kind() == ArmoryItemIdentity.Kind.AMMO) {
             String ammo = entry.ammoId().isBlank() ? String.valueOf(entry.resourceId()) : entry.ammoId();
-            return ammo.isBlank() ? "弹药" : ammo;
+            return ammo.isBlank() ? "弹药" : ammoLabel(ammo);
         }
         return typeLabel(entry.type());
+    }
+
+    private String ammoLabel(String id) {
+        net.minecraft.resources.ResourceLocation location = net.minecraft.resources.ResourceLocation.tryParse(id);
+        if (location != null) {
+            try {
+                ItemStack stack = AmmoItemBuilder.create().setId(location).setCount(1).build();
+                if (!stack.isEmpty()) {
+                    String name = stack.getHoverName().getString();
+                    if (readableName(name)) {
+                        return name;
+                    }
+                }
+            } catch (Throwable ignored) {
+                // Fall through to the readable id.
+            }
+            String path = location.getPath().replace('_', ' ');
+            if (!path.isBlank()) {
+                return path;
+            }
+        }
+        return id == null || id.isBlank() ? "弹药" : id;
+    }
+
+    private boolean readableName(String name) {
+        return name != null && !name.isBlank()
+                && !name.startsWith("item.")
+                && !name.startsWith("tacz:")
+                && !name.contains("attachment.")
+                && !name.contains(".name");
     }
 
     private String typeLabel(String type) {
@@ -885,9 +1215,26 @@ public final class ArmoryScreen extends ApricityScreen {
 
     private void resetPage() {
         collapsedGroups.clear();
-        resultsScroll = 0;
         route = new Route(route.page, route.entry, 0);
         renderPage();
+    }
+
+    private void switchKind(ArmoryItemIdentity.Kind kind) {
+        filter = new ArmoryQuery.Filter(filter.search(), Set.of(kind), Set.of(), filter.namespaces(),
+                Set.of(), filter.ownership(), filter.attachments(), filter.locked(), filter.favoriteOnly(),
+                filter.minimumQuantity(), filter.maximumQuantity(), filter.damage(), filter.rpm(),
+                filter.weight(), "");
+        attachmentFilterLabel = "";
+        resetPage();
+    }
+
+    private ArmoryQuery.Filter resetFilter() {
+        if (route.page == Page.FAVORITE || route.page == Page.RECENT) {
+            return ArmoryQuery.Filter.all();
+        }
+        ArmoryItemIdentity.Kind kind = filter.kinds().size() == 1
+                ? filter.kinds().iterator().next() : ArmoryItemIdentity.Kind.GUN;
+        return ArmoryQuery.Filter.forKind(kind);
     }
 
     private ArmoryQuery.Filter withFilter(String search, Set<ArmoryItemIdentity.Kind> kinds, Set<String> types,
@@ -899,17 +1246,36 @@ public final class ArmoryScreen extends ApricityScreen {
                                           Set<String> ammoIds, ArmoryQuery.Ownership ownership, boolean favoriteOnly) {
         return new ArmoryQuery.Filter(search, kinds, types, filter.namespaces(), ammoIds,
                 ownership, filter.attachments(), filter.locked(), favoriteOnly,
-                filter.minimumQuantity(), filter.maximumQuantity(), filter.damage(), filter.rpm(), filter.weight());
+                filter.minimumQuantity(), filter.maximumQuantity(), filter.damage(), filter.rpm(),
+                filter.weight(), filter.attachmentId());
     }
 
     private void switchTab(Page page) {
         closeEquipmentDialog();
         previewStack = null;
-        resultsScroll = 0;
         selectMode = false;
         selectedKeys.clear();
         route = new Route(page, null, 0);
         renderPage();
+    }
+
+    private void showCompatibleGuns(ArmoryEntry attachment, Page page) {
+        if (attachment.kind() != ArmoryItemIdentity.Kind.ATTACHMENT) {
+            return;
+        }
+        String attachmentId = String.valueOf(attachment.resourceId());
+        if (attachmentId.isBlank() || "null".equals(attachmentId)) {
+            message("无法解析配件 ID");
+            return;
+        }
+        attachmentFilterLabel = attachment.name();
+        ArmoryQuery.Filter next = ArmoryQuery.Filter.forAttachment(attachmentId);
+        pageFilters.put(page, next);
+        if (route.page == page) {
+            filter = next;
+            filterPage = page;
+        }
+        switchTab(page);
     }
 
     // ------------------------------------------------------------------
@@ -927,7 +1293,8 @@ public final class ArmoryScreen extends ApricityScreen {
                 .filter(entry -> entry.kind() == ArmoryItemIdentity.Kind.GUN)
                 .findFirst().orElse(inventory.isEmpty() ? null : inventory.get(0));
         if (featured == null) {
-            emptyState(heroBody, "库存空空如也", "去图鉴添置第一把枪");
+            emptyState(heroBody, "库存空空如也", "去图鉴添置第一把枪，或从玩家背包存入",
+                    "打开图鉴", () -> navigate(Page.CATALOGUE));
         } else {
             Element preview = preview(heroBody, featured.stack());
             preview.setAttribute("class", "ua-hero-preview");
@@ -938,12 +1305,17 @@ public final class ArmoryScreen extends ApricityScreen {
                     + " · 配件 " + featured.attachmentCount());
             node(head, "span", "ua-anno", "库存 " + featured.quantity());
             Element stats = node(heroBody, "div", "ua-hero-stats", "");
-            statTile(stats, String.valueOf(inventory.stream()
-                    .filter(entry -> entry.kind() == ArmoryItemIdentity.Kind.GUN).count()), "枪械");
-            statTile(stats, String.valueOf(inventory.stream()
-                    .filter(entry -> entry.kind() == ArmoryItemIdentity.Kind.AMMO).count()), "弹药");
-            statTile(stats, String.valueOf(inventory.stream()
-                    .filter(entry -> entry.kind() == ArmoryItemIdentity.Kind.ATTACHMENT).count()), "配件");
+            CompoundTag snapshot = ArmoryClientState.snapshot();
+            boolean boundHome = ArmoryClientState.position() != null && snapshot.getString("Source").equals("HOME");
+            long gunCount = boundHome ? snapshot.getInt("GunCount")
+                    : inventory.stream().filter(entry -> entry.kind() == ArmoryItemIdentity.Kind.GUN).count();
+            long ammoCount = boundHome ? snapshot.getInt("AmmoCount")
+                    : inventory.stream().filter(entry -> entry.kind() == ArmoryItemIdentity.Kind.AMMO).count();
+            long attachmentCount = boundHome ? snapshot.getInt("AttachmentCount")
+                    : inventory.stream().filter(entry -> entry.kind() == ArmoryItemIdentity.Kind.ATTACHMENT).count();
+            statTile(stats, String.valueOf(gunCount), "枪械");
+            statTile(stats, String.valueOf(ammoCount), "弹药");
+            statTile(stats, String.valueOf(attachmentCount), "配件");
         }
 
         Element favouritePanel = panel(home, "ua-home-fav");
@@ -968,14 +1340,16 @@ public final class ArmoryScreen extends ApricityScreen {
         if (recents.isEmpty()) {
             emptyState(recentBody, "暂无浏览记录", "浏览过的枪械会出现在这里");
         } else {
-            Element list = node(recentBody, "div", "ua-recent", "");
+            Element list = node(recentBody, "div", "ua-recent list-group", "");
             recents.stream().limit(6).forEach(entry -> recentRow(list, entry));
         }
 
         Element addPanel = panel(home, "ua-home-add");
         panelHead(addPanel, "添置 · 随机推荐", "打开军备总览 >", () -> navigate(Page.CATALOGUE));
         Element addBody = panelBody(addPanel);
-        List<ArmoryEntry> suggestions = new ArrayList<>(source(Page.CATALOGUE));
+        List<ArmoryEntry> suggestions = source(Page.CATALOGUE).stream()
+                .filter(entry -> entry.kind() == ArmoryItemIdentity.Kind.GUN)
+                .collect(Collectors.toCollection(ArrayList::new));
         Collections.shuffle(suggestions, new Random(randomSeed + 1));
         if (suggestions.isEmpty()) {
             emptyState(addBody, "没有可添置的枪械", "图鉴已全部收集");
@@ -986,26 +1360,61 @@ public final class ArmoryScreen extends ApricityScreen {
     }
 
     private void itemCard(Element parent, ArmoryEntry entry, boolean favourite, boolean compact) {
+        switch (entry.kind()) {
+            case GUN -> gunCard(parent, entry, favourite, compact);
+            case AMMO, ATTACHMENT, OTHER -> miniCard(parent, entry, favourite, compact);
+        }
+    }
+
+    private void gunCard(Element parent, ArmoryEntry entry, boolean favourite, boolean compact) {
         boolean selected = selectedKeys.contains(entry.key());
-        Element card = node(parent, "div", "ua-card" + (selected ? " selected" : ""), "");
+        Element card = node(parent, "div", "card ua-card ua-gun-card"
+                + (compact ? " ua-gun-card-compact" : "") + (selected ? " selected" : ""), "");
         card.setAttribute("tabindex", "0");
         Element preview = preview(card, entry.stack());
-        preview.setAttribute("class", "ua-card-preview");
+        preview.setAttribute("class", "ua-card-preview ua-gun-preview");
         node(card, "span", "ua-card-name", entry.name());
         node(card, "span", "ua-card-meta", typeLabel(entry) + " · " + shortCode(entry));
         Element foot = node(card, "div", "ua-card-foot", "");
         node(foot, "span", "", "x" + entry.quantity());
         node(foot, "span", favourite ? "ua-fav-mark" : "ua-anno",
-                favourite ? "* 收藏" : entry.kind() == ArmoryItemIdentity.Kind.GUN
-                        ? "配件 " + entry.attachmentCount() : typeLabel(entry));
+                favourite ? "* 收藏" : "配件 " + entry.attachmentCount());
         if (selected) {
             node(foot, "span", "ua-selected-mark", "V");
         }
         bindEntry(card, entry);
     }
 
+    private void miniCard(Element parent, ArmoryEntry entry, boolean favourite, boolean compact) {
+        boolean selected = selectedKeys.contains(entry.key());
+        String kindClass = switch (entry.kind()) {
+            case AMMO -> " ua-ammo-card";
+            case ATTACHMENT -> " ua-attachment-card";
+            default -> " ua-other-card";
+        };
+        Element card = node(parent, "div", "card ua-mini-card" + kindClass
+                + (compact ? " ua-mini-card-compact" : "") + (selected ? " selected" : ""), "");
+        card.setAttribute("tabindex", "0");
+        Element preview = preview(card, entry.stack());
+        preview.setAttribute("class", "ua-mini-preview");
+        Element info = node(card, "div", "ua-mini-info", "");
+        node(info, "span", "ua-card-name", entry.name());
+        if (entry.kind() == ArmoryItemIdentity.Kind.AMMO) {
+            node(info, "span", "ua-mini-meta", "库存 x" + entry.quantity());
+        } else if (entry.kind() == ArmoryItemIdentity.Kind.OTHER) {
+            node(info, "span", "ua-mini-meta", typeLabel(entry) + " · x" + entry.quantity());
+        }
+        if (favourite) {
+            node(card, "span", "ua-mini-fav", "*");
+        }
+        if (selected) {
+            node(card, "span", "ua-selected-mark", "V");
+        }
+        bindEntry(card, entry);
+    }
+
     private void addCard(Element parent, ArmoryEntry entry) {
-        Element card = node(parent, "div", "ua-add-card", "");
+        Element card = node(parent, "div", "card ua-add-card", "");
         card.setAttribute("tabindex", "0");
         Element preview = preview(card, entry.stack());
         preview.setAttribute("class", "ua-card-preview");
@@ -1016,7 +1425,7 @@ public final class ArmoryScreen extends ApricityScreen {
     }
 
     private void recentRow(Element parent, ArmoryEntry entry) {
-        Element row = node(parent, "div", "ua-recent-row", "");
+        Element row = node(parent, "div", "ua-recent-row list-group-item", "");
         row.setAttribute("tabindex", "0");
         node(row, "span", "ua-recent-name", entry.name());
         node(row, "span", "ua-recent-code", shortCode(entry));
@@ -1025,16 +1434,7 @@ public final class ArmoryScreen extends ApricityScreen {
     }
 
     private void bindEntry(Element element, ArmoryEntry entry) {
-        element.addEventListener("click", event -> {
-            if (selectMode) {
-                if (!selectedKeys.remove(entry.key())) {
-                    selectedKeys.add(entry.key());
-                }
-                renderPage();
-            } else {
-                openDetails(entry);
-            }
-        });
+        element.addEventListener("click", event -> activateEntry(entry));
         element.addEventListener("contextmenu", event -> {
             event.preventDefault();
             event.stopPropagation();
@@ -1058,7 +1458,6 @@ public final class ArmoryScreen extends ApricityScreen {
         renderToolbar(main);
         Element results = node(main, "div", "ua-results", "");
         Element resultsInner = node(results, "div", "ua-results-inner", "");
-        resultsInner.setAttribute("style", "transform:translateY(-" + resultsScroll + "px)");
         List<ArmoryEntry> entries;
         int current;
         int pages;
@@ -1095,27 +1494,25 @@ public final class ArmoryScreen extends ApricityScreen {
         node(head, "span", "ua-panel-title", "筛选");
         Element body = panelBody(rail);
         Element title = node(body, "div", "ua-rail-head", "");
-        node(title, "strong", "", route.page == Page.INVENTORY ? "库存" : "图鉴");
+        node(title, "strong", "", route.page.title);
         node(title, "span", "ua-anno", "当前页 " + source(route.page).size() + " 件");
 
         List<ArmoryEntry> all = source(route.page);
+        CompoundTag snapshot = ArmoryClientState.snapshot();
+        boolean remoteCounts = ArmoryClientState.position() != null && snapshot.contains("KindCounts");
+        CompoundTag kindCounts = snapshot.getCompound("KindCounts");
+        CompoundTag typeCounts = snapshot.getCompound("TypeCounts");
         Element tree = node(body, "div", "ua-tree", "");
-        treeItem(tree, "全部", String.valueOf(all.size()), filter.kinds().isEmpty(), () -> {
-            filter = withFilter(filter.search(), Set.of(), Set.of(), filter.ownership(), filter.favoriteOnly());
-            resetPage();
-        });
         for (ArmoryItemIdentity.Kind kind : List.of(ArmoryItemIdentity.Kind.GUN,
                 ArmoryItemIdentity.Kind.AMMO, ArmoryItemIdentity.Kind.ATTACHMENT,
                 ArmoryItemIdentity.Kind.OTHER)) {
-            long count = all.stream().filter(entry -> entry.kind() == kind).count();
+            long count = remoteCounts ? kindCounts.getInt(kind.name())
+                    : all.stream().filter(entry -> entry.kind() == kind).count();
             if (count == 0 && kind == ArmoryItemIdentity.Kind.OTHER) {
                 continue;
             }
             boolean active = filter.kinds().size() == 1 && filter.kinds().contains(kind);
-            treeItem(tree, kindLabel(kind), String.valueOf(count), active, () -> {
-                filter = withFilter(filter.search(), Set.of(kind), Set.of(), filter.ownership(), filter.favoriteOnly());
-                resetPage();
-            });
+            treeItem(tree, kindLabel(kind), String.valueOf(count), active, () -> switchKind(kind));
             if (active) {
                 Map<String, Long> types = new LinkedHashMap<>();
                 for (ArmoryEntry entry : all) {
@@ -1128,9 +1525,14 @@ public final class ArmoryScreen extends ApricityScreen {
                     }
                     types.merge(raw, 1L, Long::sum);
                 }
+                if (remoteCounts) {
+                    for (String raw : typeCounts.getAllKeys()) {
+                        types.put(raw, (long) typeCounts.getInt(raw));
+                    }
+                }
                 boolean ammoGroup = kind == ArmoryItemIdentity.Kind.AMMO;
                 types.forEach((raw, typeCount) -> {
-                    String label = ammoGroup ? (raw.isBlank() ? "未知口径" : raw)
+                    String label = ammoGroup ? (raw.isBlank() ? "未知口径" : ammoLabel(raw))
                             : (raw.isBlank() ? "未知" : typeLabel(raw));
                     boolean typeActive = ammoGroup
                             ? filter.ammoIds().size() == 1 && filter.ammoIds().contains(raw)
@@ -1148,11 +1550,13 @@ public final class ArmoryScreen extends ApricityScreen {
             }
         }
         node(tree, "div", "ua-tree-sep", "");
-        treeItem(tree, filter.favoriteOnly() ? "仅收藏 · 开" : "仅收藏", "", filter.favoriteOnly(), () -> {
-            filter = withFilter(filter.search(), filter.kinds(), filter.types(),
-                    filter.ownership(), !filter.favoriteOnly());
-            resetPage();
-        });
+        if (route.page != Page.FAVORITE) {
+            treeItem(tree, "仅收藏", "", filter.favoriteOnly(), () -> {
+                filter = withFilter(filter.search(), filter.kinds(), filter.types(),
+                        filter.ownership(), !filter.favoriteOnly());
+                resetPage();
+            });
+        }
         treeItem(tree, "最近浏览", "", false, () -> navigate(Page.RECENT));
     }
 
@@ -1161,7 +1565,7 @@ public final class ArmoryScreen extends ApricityScreen {
     }
 
     private void treeItem(Element parent, String label, String count, boolean active, Runnable action, boolean child) {
-        Element item = node(parent, "div", "ua-tree-item" + (child ? " ua-tree-child" : "")
+        Element item = node(parent, "div", "ua-tree-item tree-item" + (child ? " ua-tree-child" : "")
                 + (active ? " active" : ""), "");
         item.setAttribute("tabindex", "0");
         node(item, "span", "", label);
@@ -1212,7 +1616,7 @@ public final class ArmoryScreen extends ApricityScreen {
             resetPage();
         });
 
-        Element ownership = node(row1, "select", "form-select", "");
+        Element ownership = node(row1, "select", "form-select ua-ownership", "");
         option(ownership, "ANY", "全部状态");
         option(ownership, "COLLECTED", "已收集");
         option(ownership, "MISSING", "未收集");
@@ -1223,19 +1627,36 @@ public final class ArmoryScreen extends ApricityScreen {
             resetPage();
         });
 
-        button(row1, filter.favoriteOnly() ? "仅收藏：开" : "仅收藏：关", () -> {
-            filter = withFilter(filter.search(), filter.kinds(), filter.types(),
-                    filter.ownership(), !filter.favoriteOnly());
-            resetPage();
-        });
+        if (route.page != Page.FAVORITE) {
+            Element favoriteToggle = button(row1, "仅收藏", () -> {
+                filter = withFilter(filter.search(), filter.kinds(), filter.types(),
+                        filter.ownership(), !filter.favoriteOnly());
+                resetPage();
+            });
+            if (filter.favoriteOnly()) {
+                favoriteToggle.setAttribute("class", "button button-normal button-small active");
+            }
+        }
+        if (!filter.attachmentId().isBlank()) {
+            button(row1, "仅适配枪械 ×", () -> {
+                filter = filter.withAttachmentId("");
+                attachmentFilterLabel = "";
+                resetPage();
+            });
+        }
         button(row1, "清除筛选", () -> {
-            filter = ArmoryQuery.Filter.all();
+            filter = resetFilter();
+            attachmentFilterLabel = "";
             resetPage();
         });
         button(row1, filterOpen ? "收起高级筛选" : "高级筛选", () -> {
             filterOpen = !filterOpen;
             renderPage();
         });
+        if (route.page == Page.INVENTORY) {
+            Element deposit = button(row1, "背包存入", this::openDepositDialog);
+            deposit.setAttribute("class", "button button-normal button-small ua-primary");
+        }
         button(row1, "多选", () -> {
             selectMode = true;
             selectedKeys.clear();
@@ -1244,9 +1665,9 @@ public final class ArmoryScreen extends ApricityScreen {
 
         Element row2 = node(bar, "div", "ua-toolbar-row", "");
         node(row2, "span", "ua-toolbar-label", "视图");
-        Element segmented = node(row2, "div", "ua-segmented", "");
+        Element segmented = node(row2, "div", "segmented ua-segmented", "");
         for (View mode : List.of(View.GRID, View.LIST, View.TABLE, View.COMPACT)) {
-            Element seg = node(segmented, "button", "seg" + (view == mode ? " active" : ""), viewLabel(mode));
+            Element seg = node(segmented, "button", "segmented-item" + (view == mode ? " active" : ""), viewLabel(mode));
             seg.setAttribute("type", "button");
             seg.addEventListener("click", event -> {
                 view = mode;
@@ -1255,18 +1676,20 @@ public final class ArmoryScreen extends ApricityScreen {
         }
 
         node(row2, "span", "ua-toolbar-label", "分组");
-        Element toggle = node(row2, "span", "switch" + (grouped ? " on" : ""), "");
+        Element toggle = node(row2, "span", "checkbox" + (grouped ? " on" : ""), "");
         toggle.setAttribute("tabindex", "0");
         toggle.addEventListener("click", event -> {
             grouped = !grouped;
             renderPage();
         });
-        Element basis = node(row2, "select", "form-select", "");
+        Element basis = node(row2, "select", "form-select ua-group-basis", "");
         for (GroupBy by : GroupBy.values()) {
             option(basis, by.name(), by.label);
         }
         basis.setValue(groupBy.name());
-        basis.setAttribute("style", grouped ? "width:130px" : "width:130px;opacity:.45");
+        if (!grouped) {
+            basis.setAttribute("style", "opacity:.45");
+        }
         basis.addEventListener("change", event -> {
             groupBy = GroupBy.valueOf(basis.getValue());
             renderPage();
@@ -1275,7 +1698,7 @@ public final class ArmoryScreen extends ApricityScreen {
 
         Element row3 = node(bar, "div", "ua-toolbar-row", "");
         node(row3, "span", "ua-toolbar-label", "排序");
-        Element sortSelect = node(row3, "select", "form-select", "");
+        Element sortSelect = node(row3, "select", "form-select ua-sort", "");
         for (ArmoryQuery.Sort value : ArmoryQuery.Sort.values()) {
             option(sortSelect, value.name(), sortLabel(value));
         }
@@ -1341,7 +1764,7 @@ public final class ArmoryScreen extends ApricityScreen {
     }
 
     private void renderFilterPanel(Element bar) {
-        Element panel = node(bar, "div", "ua-filter-panel", "");
+        Element panel = node(bar, "div", "card ua-filter-panel", "");
         filterSelect(panel, "配件状态", "f-attachments",
                 new String[]{"ANY", "BARE", "MODIFIED"},
                 new String[]{"全部", "裸枪", "已改装"}, filter.attachments().name());
@@ -1365,12 +1788,13 @@ public final class ArmoryScreen extends ApricityScreen {
                     ArmoryQuery.Attachments.valueOf(value("f-attachments")),
                     ArmoryQuery.Toggle.valueOf(value("f-locked")), filter.favoriteOnly(),
                     integer("f-q-min", BigInteger.ZERO), integerOrNull("f-q-max"),
-                    range("f-dmg"), range("f-rpm"), range("f-weight"));
+                    range("f-dmg"), range("f-rpm"), range("f-weight"), filter.attachmentId());
             filterOpen = false;
             resetPage();
         });
         button(actions, "重置", () -> {
-            filter = ArmoryQuery.Filter.all();
+            filter = resetFilter();
+            attachmentFilterLabel = "";
             filterOpen = false;
             resetPage();
         });
@@ -1451,10 +1875,45 @@ public final class ArmoryScreen extends ApricityScreen {
 
     private void renderEntries(Element parent, List<ArmoryEntry> entries) {
         if (entries.isEmpty()) {
-            if (filter.equals(ArmoryQuery.Filter.all())) {
-                emptyState(parent, "这里还没有军备", "去图鉴添置，或从背包存入");
+            boolean hasAnyInventory = ArmoryClientState.position() != null
+                    && ArmoryClientState.snapshot().getInt("EntryCount") > 0;
+            if (filter.equals(resetFilter())) {
+                switch (route.page) {
+                    case INVENTORY -> {
+                        if (hasAnyInventory) {
+                            emptyState(parent, "当前分类没有军备", "切换到其他分类，或查看全部库存",
+                                    "查看全部库存", () -> {
+                                        filter = ArmoryQuery.Filter.all();
+                                        resetPage();
+                                    });
+                        } else {
+                            emptyState(parent, "库存还没有军备", "从玩家背包存入，或去图鉴添置",
+                                    "背包存入", this::openDepositDialog);
+                        }
+                    }
+                    case FAVORITE -> emptyState(parent, "收藏夹为空", "在任意枪械上按右键选择“收藏配置”",
+                            "浏览图鉴", () -> navigate(Page.CATALOGUE));
+                    case RECENT -> emptyState(parent, "暂无浏览记录", "打开过的枪械会出现在这里",
+                            "浏览图鉴", () -> navigate(Page.CATALOGUE));
+                    default -> {
+                        if (hasAnyInventory) {
+                            emptyState(parent, "当前分类没有军备", "切换分类或清除筛选后重试",
+                                    "查看全部", () -> {
+                                        filter = ArmoryQuery.Filter.all();
+                                        resetPage();
+                                    });
+                        } else {
+                            emptyState(parent, "这里还没有军备", "去图鉴添置，或从背包存入",
+                                    "打开图鉴", () -> navigate(Page.CATALOGUE));
+                        }
+                    }
+                }
             } else {
-                emptyState(parent, "没有匹配项", "调整筛选条件后重试");
+                emptyState(parent, "没有匹配项", "调整搜索或筛选条件后重试", "清除筛选", () -> {
+                    filter = resetFilter();
+                    attachmentFilterLabel = "";
+                    resetPage();
+                });
             }
             return;
         }
@@ -1491,20 +1950,52 @@ public final class ArmoryScreen extends ApricityScreen {
 
     private void renderGrid(Element parent, List<ArmoryEntry> entries) {
         if (view == View.LIST) {
-            Element list = node(parent, "div", "ua-list", "");
+            Element list = node(parent, "div", "ua-list list-group", "");
             for (ArmoryEntry entry : entries) {
                 listRow(list, entry);
             }
             return;
         }
-        Element grid = node(parent, "div", view == View.COMPACT ? "ua-compact" : "ua-cards ua-browse-grid", "");
+        Map<ArmoryItemIdentity.Kind, List<ArmoryEntry>> byKind = new LinkedHashMap<>();
         for (ArmoryEntry entry : entries) {
-            itemCard(grid, entry, false, view == View.COMPACT);
+            byKind.computeIfAbsent(entry.kind(), key -> new ArrayList<>()).add(entry);
+        }
+        if (byKind.size() <= 1) {
+            ArmoryItemIdentity.Kind kind = byKind.isEmpty() ? ArmoryItemIdentity.Kind.OTHER : byKind.keySet().iterator().next();
+            renderKindGrid(parent, kind, entries, view == View.COMPACT);
+            return;
+        }
+        for (ArmoryItemIdentity.Kind kind : List.of(ArmoryItemIdentity.Kind.GUN,
+                ArmoryItemIdentity.Kind.AMMO, ArmoryItemIdentity.Kind.ATTACHMENT,
+                ArmoryItemIdentity.Kind.OTHER)) {
+            List<ArmoryEntry> kindEntries = byKind.get(kind);
+            if (kindEntries == null || kindEntries.isEmpty()) {
+                continue;
+            }
+            Element section = node(parent, "section", "ua-kind-section", "");
+            Element head = node(section, "div", "ua-kind-head", "");
+            node(head, "span", "ua-kind-title", kindLabel(kind));
+            node(head, "span", "ua-group-count", kindEntries.size() + " 件");
+            node(head, "span", "ua-group-spacer", "");
+            renderKindGrid(section, kind, kindEntries, view == View.COMPACT);
+        }
+    }
+
+    private void renderKindGrid(Element parent, ArmoryItemIdentity.Kind kind, List<ArmoryEntry> entries, boolean compact) {
+        String classes;
+        if (kind == ArmoryItemIdentity.Kind.GUN) {
+            classes = compact ? "ua-gun-grid ua-gun-grid-compact" : "ua-gun-grid";
+        } else {
+            classes = compact ? "ua-mini-grid ua-mini-grid-compact" : "ua-mini-grid";
+        }
+        Element grid = node(parent, "div", classes, "");
+        for (ArmoryEntry entry : entries) {
+            itemCard(grid, entry, false, compact);
         }
     }
 
     private void listRow(Element parent, ArmoryEntry entry) {
-        Element row = node(parent, "div", "ua-list-row"
+        Element row = node(parent, "div", "ua-list-row list-group-item"
                 + (selectedKeys.contains(entry.key()) ? " selected" : ""), "");
         row.setAttribute("tabindex", "0");
         Element preview = preview(row, entry.stack());
@@ -1521,7 +2012,7 @@ public final class ArmoryScreen extends ApricityScreen {
     }
 
     private void renderTable(Element parent, List<ArmoryEntry> entries) {
-        Element wrap = node(parent, "div", "ua-table-wrap", "");
+        Element wrap = node(parent, "div", "table-wrap", "");
         Element table = node(wrap, "table", "table", "");
         Element head = node(table, "thead", "", "");
         Element headRow = node(head, "tr", "", "");
@@ -1538,16 +2029,7 @@ public final class ArmoryScreen extends ApricityScreen {
                     ? String.valueOf(entry.attachmentCount()) : "--");
             node(row, "td", "", "x" + entry.quantity());
             node(row, "td", "", originLabel(entry));
-            row.addEventListener("click", event -> {
-                if (selectMode) {
-                    if (!selectedKeys.remove(entry.key())) {
-                        selectedKeys.add(entry.key());
-                    }
-                    renderPage();
-                } else {
-                    openDetails(entry);
-                }
-            });
+            row.addEventListener("click", event -> activateEntry(entry));
             row.addEventListener("contextmenu", event -> {
                 event.preventDefault();
                 event.stopPropagation();
@@ -1561,7 +2043,7 @@ public final class ArmoryScreen extends ApricityScreen {
     private String groupLabel(ArmoryEntry entry) {
         return switch (groupBy) {
             case TYPE -> typeLabel(entry);
-            case AMMO -> entry.ammoId().isBlank() ? "无口径" : entry.ammoId();
+            case AMMO -> entry.ammoId().isBlank() ? "无口径" : ammoLabel(entry.ammoId());
             case NAMESPACE -> entry.namespace().isBlank() ? "未知来源" : entry.namespace();
             case FAVORITE -> Favorites.global().containsFavorite(entry.stack()) ? "已收藏" : "未收藏";
             case ORIGIN -> originLabel(entry);
@@ -1571,17 +2053,63 @@ public final class ArmoryScreen extends ApricityScreen {
     private void renderPager(Element parent, int current, int pages, int total) {
         Element pager = node(parent, "div", "ua-pager", "");
         node(pager, "span", "", "第 " + (current + 1) + " / " + pages + " 页 · " + total + " 件匹配");
-        Element controls = node(pager, "div", "ua-pager-actions", "");
-        button(controls, "上移", () -> {
-            resultsScroll = Math.max(0, resultsScroll - 220);
-            renderPage();
-        }).setDisabled(resultsScroll <= 0);
-        button(controls, "下移", () -> {
-            resultsScroll += 220;
-            renderPage();
+        Element pagination = node(pager, "div", "pagination ua-pager-actions", "");
+        pageButton(pagination, "‹", () -> changePage(-1)).setDisabled(current <= 0);
+        for (int page : pageWindow(current, pages)) {
+            if (page < 0) {
+                node(pagination, "span", "ua-page-ellipsis", "…");
+                continue;
+            }
+            Element control = pageButton(pagination, String.valueOf(page + 1), () -> changePageTo(page));
+            if (page == current) {
+                control.setAttribute("class", "page-button active");
+            }
+        }
+        pageButton(pagination, "›", () -> changePage(1)).setDisabled(current + 1 >= pages);
+    }
+
+    private List<Integer> pageWindow(int current, int pages) {
+        if (pages <= 7) {
+            List<Integer> all = new ArrayList<>();
+            for (int page = 0; page < pages; page++) {
+                all.add(page);
+            }
+            return all;
+        }
+        List<Integer> result = new ArrayList<>();
+        if (current <= 2) {
+            for (int page = 0; page <= 3; page++) {
+                result.add(page);
+            }
+            result.add(-1);
+            result.add(pages - 1);
+        } else if (current >= pages - 3) {
+            result.add(0);
+            result.add(-1);
+            for (int page = pages - 4; page < pages; page++) {
+                result.add(page);
+            }
+        } else {
+            result.add(0);
+            result.add(-1);
+            result.add(current - 1);
+            result.add(current);
+            result.add(current + 1);
+            result.add(-1);
+            result.add(pages - 1);
+        }
+        return result;
+    }
+
+    private Element pageButton(Element parent, String label, Runnable action) {
+        Element button = node(parent, "button", "page-button", label);
+        button.setAttribute("type", "button");
+        button.addEventListener("click", event -> {
+            if (!button.isDisabled()) {
+                action.run();
+            }
         });
-        button(controls, "上一页", () -> changePage(-1)).setDisabled(current <= 0);
-        button(controls, "下一页", () -> changePage(1)).setDisabled(current + 1 >= pages);
+        return button;
     }
 
     // ------------------------------------------------------------------
@@ -1589,8 +2117,11 @@ public final class ArmoryScreen extends ApricityScreen {
     // ------------------------------------------------------------------
 
     private void renderDetails(Element content, ArmoryEntry entry) {
-        if (entry == null) {
-            emptyState(content, "没有选中的枪械", "返回列表重新选择");
+        if (entry == null || entry.kind() != ArmoryItemIdentity.Kind.GUN) {
+            Element root = node(content, "div", "ua-detail-empty", "");
+            emptyState(root, "该条目没有枪械详情页",
+                    "配件和弹药请使用左键操作菜单或右键快捷菜单，查看兼容枪械或制作入口。",
+                    "返回图鉴", () -> navigate(Page.CATALOGUE));
             return;
         }
         ArmoryEntry shown = previewStack == null ? entry : new ArmoryEntry(ArmoryItemIdentity.key(previewStack),
@@ -1612,7 +2143,7 @@ public final class ArmoryScreen extends ApricityScreen {
             node(tags, "span", "badge badge-warning", "* 已收藏");
         }
 
-        Element actions = node(leftBody, "div", "ua-actions", "");
+        Element actions = node(leftBody, "div", "ua-actions ua-detail-actions", "");
         button(actions, Favorites.global().containsFavorite(shown.stack()) ? "取消收藏" : "收藏当前配置",
                 () -> toggleFavorite(shown));
         boolean isGun = shown.kind() == ArmoryItemIdentity.Kind.GUN;
@@ -1634,9 +2165,46 @@ public final class ArmoryScreen extends ApricityScreen {
             button(actions, "复制改枪码", () -> copyCode(shown));
         }
 
+        Element summary = node(leftBody, "div", "ua-detail-summary", "");
+        Element summaryRow = node(summary, "div", "ua-kv", "");
+        node(summaryRow, "span", "", "库存数量");
+        node(summaryRow, "span", "", "x" + entry.quantity());
+        Element summaryRow2 = node(summary, "div", "ua-kv", "");
+        node(summaryRow2, "span", "", "来源");
+        node(summaryRow2, "span", "", originLabel(entry));
+        Element summaryRow3 = node(summary, "div", "ua-kv", "");
+        node(summaryRow3, "span", "", "类型");
+        node(summaryRow3, "span", "", typeLabel(entry));
+        Element summaryRow4 = node(summary, "div", "ua-kv", "");
+        node(summaryRow4, "span", "", "来源模组");
+        node(summaryRow4, "span", "", entry.namespace().isBlank() ? "未知" : entry.namespace());
+        Element summaryRow5 = node(summary, "div", "ua-kv", "");
+        node(summaryRow5, "span", "", "配件数");
+        node(summaryRow5, "span", "", String.valueOf(shown.attachmentCount()));
+        Element summaryRow6 = node(summary, "div", "ua-kv", "");
+        node(summaryRow6, "span", "", "资源 ID");
+        node(summaryRow6, "span", "ua-detail-id", entry.resourceId() == null ? "--" : String.valueOf(entry.resourceId()));
+        GunEntry overview = new GunEntry(0, shown.stack());
+        List<AttachmentType> overviewSlots = overview.getSupportedSlotTypes();
+        if (!overviewSlots.isEmpty()) {
+            node(leftBody, "div", "ua-detail-subtitle", "槽位概览 · 点击改装");
+            Element chips = node(leftBody, "div", "ua-slot-chips", "");
+            for (AttachmentType slotType : overviewSlots) {
+                GunEntry.SlotInfo slot = overview.getSlot(slotType);
+                boolean empty = isEmptySlot(slot);
+                Element chip = node(chips, "button", "ua-slot-chip" + (empty ? " is-empty" : ""), "");
+                chip.setAttribute("type", "button");
+                node(chip, "span", "ua-slot-chip-label", slotLabel(slotType));
+                node(chip, "span", "ua-slot-chip-name", empty ? "空槽位" : attachmentName(slot.getEffectiveId()));
+                chip.addEventListener("click", event -> {
+                    attachmentSlot = Math.max(0, overviewSlots.indexOf(slotType));
+                    detailTab = 1;
+                    renderPage();
+                });
+            }
+        }
+
         Element center = panel(root, "ua-detail-center");
-        center.setAttribute("style", "width:" + Math.max(320,
-                (int) document.getViewportSize().width() - 604) + "px");
         panelHead(center, isGun ? "性能数据" : "物品信息", detailTab == 1 ? "完成" : "改装", () -> {
             detailTab = detailTab == 1 ? 0 : 1;
             renderPage();
@@ -1671,7 +2239,7 @@ public final class ArmoryScreen extends ApricityScreen {
     private void renderStats(Element parent, ArmoryEntry shown) {
         GunData data = shown.gunData();
         if (data == null) {
-            node(parent, "p", "ua-muted", "该物品没有枪械数据。");
+            node(parent, "p", "ua-muted", "无法读取该枪械的数据文件；仍可查看槽位与改枪码。");
             return;
         }
         double damage = data.getBulletData() == null ? 0 : data.getBulletData().getDamageAmount();
@@ -1686,18 +2254,17 @@ public final class ArmoryScreen extends ApricityScreen {
         statBar(bars, "弹匣", String.valueOf(magazine), magazine / 60.0, "");
         statBar(bars, "重量", format(weightWith), weightWith / 15.0, delta(weightWith - weight));
         statBar(bars, "瞄准", String.valueOf(data.getAimTime()), Math.min(1, data.getAimTime() / 2.0), "");
-        Element kv = node(parent, "div", "ua-kv", "");
-        node(kv, "span", "", "口径");
-        node(kv, "span", "", shown.ammoId().isBlank() ? "--" : shown.ammoId());
+        Element kv = node(parent, "div", "ua-statbar", "");
+        node(kv, "span", "ua-statbar-label", "口径");
+        node(kv, "span", "ua-statbar-value", shown.ammoId().isBlank() ? "--" : ammoLabel(shown.ammoId()));
     }
 
     private void statBar(Element parent, String label, String value, double ratio, String delta) {
         Element row = node(parent, "div", "ua-statbar", "");
         node(row, "span", "ua-statbar-label", label);
         node(row, "span", "ua-statbar-value", value);
-        Element bar = node(row, "div", "ua-bar", "");
-        Element fill = node(bar, "div", "ua-bar-fill", "");
-        fill.setAttribute("style", "width:" + Math.max(0, Math.min(180, (int) Math.round(ratio * 180))) + "px");
+        Element bar = node(row, "div", "progress ua-stat-bar", "");
+        bar.setAttribute("style", "--value:" + Math.round(Math.max(0, Math.min(1, ratio)) * 100) + "%");
         Element deltaElement = node(row, "span", "ua-statbar-delta", delta);
         if (delta.startsWith("-")) {
             deltaElement.setAttribute("class", "ua-statbar-delta negative");
@@ -1731,8 +2298,7 @@ public final class ArmoryScreen extends ApricityScreen {
             Element row = node(grid, "div", "ua-slot", "");
             row.setAttribute("tabindex", "0");
             Element icon = node(row, "div", "ua-slot-icon", "");
-            boolean emptySlot = slot == null || slot.isEmpty() || slot.getEffectiveId() == null
-                    || "empty".equals(slot.getEffectiveId().getPath());
+            boolean emptySlot = isEmptySlot(slot);
             ItemStack attachment = emptySlot ? ItemStack.EMPTY : attachmentStack(slot.getEffectiveId());
             if (!attachment.isEmpty()) {
                 Element iconPreview = preview(icon, attachment);
@@ -1765,10 +2331,22 @@ public final class ArmoryScreen extends ApricityScreen {
         if (id == null) {
             return "-- 空槽位";
         }
-        return com.tacz.guns.api.TimelessAPI.getCommonAttachmentIndex(id)
+        ItemStack stack = attachmentStack(id);
+        if (!stack.isEmpty()) {
+            String hover = stack.getHoverName().getString();
+            if (readableName(hover)) {
+                return hover;
+            }
+        }
+        String localized = com.tacz.guns.api.TimelessAPI.getCommonAttachmentIndex(id)
                 .map(index -> index.getPojo().getName())
                 .map(name -> net.minecraft.network.chat.Component.translatable(name).getString())
-                .orElse(id.getPath().replace('_', ' '));
+                .orElse("");
+        if (readableName(localized)) {
+            return localized;
+        }
+        String path = id.getPath().replace('_', ' ').strip();
+        return path.isBlank() ? id.toString() : path;
     }
 
     private String slotLabel(AttachmentType type) {
@@ -1783,6 +2361,11 @@ public final class ArmoryScreen extends ApricityScreen {
         };
     }
 
+    private boolean isEmptySlot(GunEntry.SlotInfo slot) {
+        return slot == null || slot.getEffectiveId() == null
+                || "empty".equals(slot.getEffectiveId().getPath());
+    }
+
     private void renderAmmo(Element parent, ArmoryEntry entry, ArmoryEntry shown) {
         node(parent, "div", "ua-anno", "弹药");
         String ammo = shown.ammoId();
@@ -1792,12 +2375,12 @@ public final class ArmoryScreen extends ApricityScreen {
                 : com.tacz.guns.util.AttachmentDataUtils.getAmmoCountWithAttachment(shown.stack(), data);
         int current = gun == null ? 0 : gun.getCurrentAmmoCount(shown.stack());
         Element line = node(parent, "div", "ua-ammo-line", "");
-        node(line, "span", "ua-card-name", ammo.isBlank() ? "未知口径" : ammo);
+        node(line, "span", "ua-card-name", ammo.isBlank() ? "未知口径" : ammoLabel(ammo));
         node(line, "span", "ua-anno", current + " / " + magazine);
-        Element mag = node(parent, "div", "ua-mag", "");
-        Element fill = node(mag, "div", "ua-mag-fill", "");
-        fill.setAttribute("style", "width:" + (magazine <= 0 ? 0
-                : Math.max(0, Math.min(180, current * 180 / magazine))) + "px");
+        node(parent, "div", "ua-anno", ammo.isBlank() ? "" : ammo);
+        Element mag = node(parent, "div", "progress ua-mag", "");
+        mag.setAttribute("style", "--value:" + (magazine <= 0 ? 0
+                : Math.max(0, Math.min(100, current * 100 / magazine))) + "%");
         BigInteger stock = BigInteger.ZERO;
         for (ArmoryEntry candidate : source(Page.HOME)) {
             if (candidate.kind() == ArmoryItemIdentity.Kind.AMMO
@@ -1840,6 +2423,18 @@ public final class ArmoryScreen extends ApricityScreen {
             operation.putString("Code", input.getValue().strip());
             submitEquipment("apply-code", entry, operation);
         }).setDisabled(!owns(entry) || entry.attachmentLocked() || equipmentPending);
+        node(parent, "div", "ua-tree-sep", "");
+        node(parent, "div", "ua-detail-subtitle", "配置状态");
+        Element state1 = node(parent, "div", "ua-kv", "");
+        node(state1, "span", "", "配件数量");
+        node(state1, "span", "", String.valueOf(shown.attachmentCount()));
+        Element state2 = node(parent, "div", "ua-kv", "");
+        node(state2, "span", "", "收藏状态");
+        node(state2, "span", "", Favorites.global().containsFavorite(shown.stack()) ? "已收藏" : "未收藏");
+        Element state3 = node(parent, "div", "ua-kv", "");
+        node(state3, "span", "", "库存状态");
+        node(state3, "span", "", owns(entry) ? "在库" : "未收集");
+        node(parent, "p", "ua-dialog-hint", "左键槽位或点击“改装”进入改装页；改装页会列出全部兼容配件，可搜索并滚动查看。");
     }
 
     private void renderImport(Element content) {
@@ -1850,30 +2445,97 @@ public final class ArmoryScreen extends ApricityScreen {
         Element left = panel(grid, "ua-import-left");
         panelHead(left, "粘贴改枪码", null, null);
         Element leftBody = panelBody(left);
+        node(leftBody, "p", "ua-dialog-hint", "支持单条改枪码。解析只生成预览，不会直接生成物品。");
         Element input = node(leftBody, "textarea", "form-textarea", "");
-        input.setAttribute("placeholder", "UAT2:... 一行一个");
-        Element actions = node(leftBody, "div", "ua-toolbar-row", "");
-        button(actions, "从剪贴板粘贴", () -> input.setValue(
-                Minecraft.getInstance().keyboardHandler.getClipboard()));
-        button(actions, "导入并预览", () -> {
-            try {
-                String text = input.getValue().strip();
-                if (text.length() > 65536) {
-                    throw new IllegalArgumentException("改枪码过长");
-                }
-                ItemStack stack = GunTemplateCodecs.share().createPreviewStack(
-                        GunTemplateCodecs.share().importCode(text));
-                openDetails(new ArmoryEntry(ArmoryItemIdentity.key(stack), stack, BigInteger.ZERO,
-                        List.of(), ArmoryEntry.Origin.IMPORT, -1));
-            } catch (IllegalArgumentException exception) {
-                message("无法导入：" + exception.getMessage());
-            }
+        input.setAttribute("placeholder", "UAT2:...");
+        input.setValue(importDraft);
+        input.addEventListener("input", event -> {
+            importDraft = input.getValue();
+            importError = "";
         });
+        Element actions = node(leftBody, "div", "ua-toolbar-row", "");
+        button(actions, "从剪贴板粘贴", () -> {
+            importDraft = Minecraft.getInstance().keyboardHandler.getClipboard();
+            input.setValue(importDraft);
+            parseImportDraft();
+        });
+        button(actions, "解析预览", () -> {
+            importDraft = input.getValue();
+            parseImportDraft();
+        });
+        Element clear = button(actions, "清空", () -> {
+            importDraft = "";
+            importPreviewStack = null;
+            importError = "";
+            renderPage();
+        });
+        clear.setDisabled(importDraft.isBlank() && importPreviewStack == null);
 
         Element right = panel(grid, "ua-import-right");
         panelHead(right, "解析预览", null, null);
         Element rightBody = panelBody(right);
-        emptyState(rightBody, "等待改枪码", "粘贴后在这里预览，导入只生成预览，不直接生成物品");
+        if (!importError.isBlank()) {
+            node(rightBody, "p", "alert alert-warning", importError);
+            emptyState(rightBody, "解析失败", "检查改枪码是否完整、是否来自同版本 TaCZ。");
+        } else if (importPreviewStack == null) {
+            emptyState(rightBody, "等待改枪码", "粘贴后点击“解析预览”，这里会显示枪械、配件与性能摘要。");
+        } else {
+            ArmoryEntry previewEntry = importedEntry(importPreviewStack);
+            Element previewCard = node(rightBody, "div", "ua-import-preview", "");
+            Element preview = preview(previewCard, importPreviewStack);
+            preview.setAttribute("class", "ua-import-preview-item");
+            Element head = node(previewCard, "div", "ua-import-preview-head", "");
+            node(head, "div", "ua-hero-name", previewEntry.name());
+            node(head, "div", "ua-anno", typeLabel(previewEntry) + " · " + shortCode(previewEntry)
+                    + " · 配件 " + previewEntry.attachmentCount());
+            Element tags = node(previewCard, "div", "ua-tags", "");
+            node(tags, "span", "badge", "改枪码预览");
+            node(tags, "span", "badge", "只读");
+            Element stats = node(previewCard, "div", "ua-statbars", "");
+            GunData data = previewEntry.gunData();
+            if (data != null) {
+                statBar(stats, "伤害", format(data.getBulletData() == null ? 0 : data.getBulletData().getDamageAmount()),
+                        (data.getBulletData() == null ? 0 : data.getBulletData().getDamageAmount()) / 100.0, "");
+                statBar(stats, "射速", String.valueOf(data.getRoundsPerMinute()), data.getRoundsPerMinute() / 1200.0, "");
+                statBar(stats, "重量", format(data.getWeight()), data.getWeight() / 15.0, "");
+            }
+            Element previewActions = node(previewCard, "div", "ua-toolbar-row", "");
+            button(previewActions, "打开预览详情", () -> openDetails(previewEntry));
+        }
+    }
+
+    private void parseImportDraft() {
+        String text = importDraft == null ? "" : importDraft.strip();
+        if (text.isEmpty()) {
+            importPreviewStack = null;
+            importError = "请先粘贴一条改枪码。";
+            renderPage();
+            return;
+        }
+        if (text.length() > 65536) {
+            importPreviewStack = null;
+            importError = "改枪码过长，无法解析。";
+            renderPage();
+            return;
+        }
+        try {
+            ItemStack stack = GunTemplateCodecs.share().createPreviewStack(
+                    GunTemplateCodecs.share().importCode(text));
+            if (stack.isEmpty() || ArmoryItemIdentity.kind(stack) != ArmoryItemIdentity.Kind.GUN) {
+                throw new IllegalArgumentException("改枪码没有解析出枪械");
+            }
+            importPreviewStack = stack;
+            importError = "";
+        } catch (RuntimeException exception) {
+            importPreviewStack = null;
+            importError = "无法解析改枪码：" + exception.getMessage();
+        }
+        renderPage();
+    }
+
+    private ArmoryEntry importedEntry(ItemStack stack) {
+        return new ArmoryEntry(ArmoryItemIdentity.key(stack), stack, BigInteger.ZERO,
+                List.of(), ArmoryEntry.Origin.IMPORT, -1);
     }
 
 
@@ -1881,13 +2543,22 @@ public final class ArmoryScreen extends ApricityScreen {
         if (!ended) {
             ended = true;
             closeEquipmentDialog();
-            ContextMenu.closeActive();
+            closeContextMenu();
             ArmoryNetwork.request("close", -1, "", 0, 0);
             ArmoryClientState.close();
             if (Minecraft.getInstance().player != null) {
                 ArmoryManager.unbind(Minecraft.getInstance().player);
             }
         }
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (contextMenuLayer != null && keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {
+            closeContextMenu();
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
     @Override

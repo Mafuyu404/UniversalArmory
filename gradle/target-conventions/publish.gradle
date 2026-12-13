@@ -1,27 +1,16 @@
 // Applied from an individual target project, not from the aggregate root project.
 apply plugin: 'maven-publish'
 
-// common/ is a shared source tree compiled into this target via source-set
-// sharing (not an included Gradle project), so the shared resources directory is
-// referenced by relative path instead of project(':common').
-sourceSets.main.resources.srcDir file('../../common/src/main/resources')
-
-// Ship the shared documentation inside the mod jar at the jar root, next to
-// assets/ (e.g. docs/en/getting-started.md). Targets without that directory are
-// unaffected.
-tasks.named('processResources', ProcessResources).configure {
-    from('../../docs/en') {
-        into 'docs/en'
-    }
-}
-
 def publishLoader = project.projectDir.name.tokenize('-').first()
-def publishMinecraftVersion = [
-        forge    : providers.gradleProperty('forge_minecraft_version'),
-        fabric   : providers.gradleProperty('fabric_minecraft_version'),
-        neoforge : providers.gradleProperty('neoforge_121_minecraft_version')
-                .orElse(providers.gradleProperty('neoforge_261_minecraft_version'))
-][publishLoader]
+def targetProperties = new Properties()
+file('gradle.properties').withInputStream { targetProperties.load(it) }
+def minecraftVersionKeys = targetProperties.stringPropertyNames().findAll {
+    it.startsWith("${publishLoader}_") && it.endsWith('_minecraft_version')
+}
+if (minecraftVersionKeys.size() != 1) {
+    throw new GradleException("Expected exactly one ${publishLoader}_*_minecraft_version property in ${projectDir}/gradle.properties; found ${minecraftVersionKeys}.")
+}
+def publishMinecraftVersion = providers.gradleProperty(minecraftVersionKeys.first())
 
 def publishArtifactTask = tasks.findByName('remapJar') != null ?
         tasks.named('remapJar') :

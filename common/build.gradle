@@ -8,10 +8,9 @@
 //
 //     gradlew -p common build
 //
-// Targets do NOT include this as a Gradle subproject. They compile these same
-// sources into their own source set through `prepareCommonSources` (see each
-// target's build.gradle), and that task is also where a target excludes the
-// common files that do have a version difference.
+// Targets compile the original files directly in their own source set.
+// Their commonJava blocks exclude files with confirmed version differences;
+// this standalone build is not imported by a target.
 plugins {
     id 'java-library'
     id 'net.neoforged.moddev.legacyforge' version '2.0.91'
@@ -45,7 +44,10 @@ repositories {
 
 dependencies {
     compileOnly 'org.jetbrains:annotations:24.0.1'
-    modImplementation 'com.sighs:ApricityUI-forge-1.20.1:1.3.0.1'
+    modImplementation 'com.sighs:ApricityUI-forge-1.20.1:1.3.1'
+    testImplementation platform('org.junit:junit-bom:5.10.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
 ext.armoryLocalLibraries = file('../targets/forge-1.20.1/libs')

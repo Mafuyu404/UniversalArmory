@@ -38,7 +38,38 @@ public record ArmoryEntry(String key, ItemStack stack, BigInteger quantity,
     }
 
     public String name() {
-        return stack.getHoverName().getString();
+        String hover = stack.getHoverName().getString();
+        if (readable(hover)) {
+            return hover;
+        }
+        if (kind() == ArmoryItemIdentity.Kind.GUN) {
+            String localized = gunIndex() == null ? "" : net.minecraft.network.chat.Component
+                    .translatable(gunIndex().getPojo().getName()).getString();
+            if (readable(localized)) {
+                return localized;
+            }
+        }
+        IAttachment attachment = IAttachment.getIAttachmentOrNull(stack);
+        if (attachment != null) {
+            ResourceLocation id = attachment.getAttachmentId(stack);
+            String localized = id == null ? "" : TimelessAPI.getCommonAttachmentIndex(id)
+                    .map(index -> net.minecraft.network.chat.Component.translatable(index.getPojo().getName()).getString())
+                    .orElse("");
+            if (readable(localized)) {
+                return localized;
+            }
+        }
+        ResourceLocation id = resourceId();
+        String path = id == null ? "" : id.getPath().replace('_', ' ').strip();
+        return path.isEmpty() ? hover : path;
+    }
+
+    private static boolean readable(String name) {
+        return name != null && !name.isBlank()
+                && !name.startsWith("item.")
+                && !name.startsWith("tacz:")
+                && !name.contains("attachment.")
+                && !name.contains(".name");
     }
 
     public String namespace() {

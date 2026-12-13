@@ -25,6 +25,7 @@ public final class ArmoryQueryCodec {
         result.putString("Attachments", filter.attachments().name());
         result.putString("Locked", filter.locked().name());
         result.putBoolean("FavoriteOnly", filter.favoriteOnly());
+        result.putString("AttachmentId", filter.attachmentId());
         result.putString("MinimumQuantity", filter.minimumQuantity().toString());
         if (filter.maximumQuantity() != null) {
             result.putString("MaximumQuantity", filter.maximumQuantity().toString());
@@ -49,7 +50,7 @@ public final class ArmoryQueryCodec {
                 ArmoryQuery.Attachments.valueOf(tag.getString("Attachments")), ArmoryQuery.Toggle.valueOf(tag.getString("Locked")),
                 tag.getBoolean("FavoriteOnly"), new BigInteger(tag.getString("MinimumQuantity")),
                 tag.contains("MaximumQuantity") ? new BigInteger(tag.getString("MaximumQuantity")) : null,
-                range(tag, "Damage"), range(tag, "Rpm"), range(tag, "Weight"));
+                range(tag, "Damage"), range(tag, "Rpm"), range(tag, "Weight"), tag.getString("AttachmentId"));
     }
 
     public static ArmoryQuery.Sort sort(CompoundTag tag) {
