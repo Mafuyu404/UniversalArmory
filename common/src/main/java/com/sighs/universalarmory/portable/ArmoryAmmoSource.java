@@ -18,6 +18,16 @@ public final class ArmoryAmmoSource {
         return TimelessAPI.getCommonGunIndex(gun.getGunId(stack)).map(index -> index.getGunData().getAmmoId()).orElse(null);
     }
 
+    static void describe(net.minecraft.nbt.CompoundTag view, ArmoryStorage storage, ItemStack stack) {
+        var id = type(stack);
+        if (id == null || storage == null) return;
+        var reserves = view.getCompound("Reserves");
+        if (!reserves.contains(id.toString())) {
+            reserves.putInt(id.toString(), take(storage, id, Integer.MAX_VALUE, false));
+            view.put("Reserves", reserves);
+        }
+    }
+
     public static int take(ArmoryStorage storage, ResourceLocation type, int amount, boolean commit) {
         if (storage == null || type == null || amount <= 0) return 0;
         int taken = 0;

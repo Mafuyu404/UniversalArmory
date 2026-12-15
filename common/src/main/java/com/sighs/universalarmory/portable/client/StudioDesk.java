@@ -15,9 +15,6 @@ final class StudioDesk extends Desk {
         text(bar, "serial stretch", "FIELD  /  01");
         nav(bar);
         content(scroll(root, "studio" + ui.page, "stretch split"));
-        var footer = box(root, "row footer");
-        text(footer, "tag stretch", status());
-        if (kit) text(footer, "value", link);
     }
 
     @Override Element tile(Element parent, ItemStack item, String caption, String count, String style) {
@@ -26,12 +23,12 @@ final class StudioDesk extends Desk {
         if (weapon) {
             var entry = gun(item);
             var cap = box(card, "row cap");
-            text(cap, "tag stretch", count.isEmpty() ? caption : label(entry.type()));
-            text(cap, "hash", code(entry));
+            text(cap, "tag stretch", style.startsWith("slot") ? caption : label(entry.type()));
+            text(cap, "tag", reserve(item));
             art(card, item);
             var foot = box(card, "row");
             text(foot, "cut stretch", entry.name());
-            text(foot, "value", count.isEmpty() ? "◇" + entry.attachmentCount() : count);
+            parts(foot, entry);
         } else {
             art(card, item);
             var info = box(card, "column stretch");

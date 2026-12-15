@@ -16,7 +16,7 @@ final class Preferences {
             var card = d.box(cards, "column sample theme" + i + (i == (hud ? ui.hud : ui.theme) ? " sampleOn" : ""));
             var sketch = d.box(card, "sketch " + (hud ? "miniHud" : "miniPanel"));
             for (int j = 0; j < (i == 1 ? 6 : 3); j++) d.box(sketch, "block b" + j);
-            String name = (hud ? List.of("右侧队列", "底部横栏", "双侧仪表") : List.of("展台", "矩阵", "信号终端")).get(i);
+            String name = (hud ? List.of("侧轨", "浮岛", "信号仪表") : List.of("展台", "矩阵", "信号终端")).get(i);
             d.text(card, "value", (i == (hud ? ui.hud : ui.theme) ? "✓  " : "") + name);
             card.addEventListener("click", e -> ui.act(() -> { if (hud) ui.hud = choice; else ui.theme = choice; }));
         }
@@ -31,7 +31,16 @@ final class Preferences {
             d.button(line, ui.capture == i ? "按键 / Esc 取消" : ui.keys[i].getDisplayName().getString(), () -> ui.capture = index, ui.capture == i).setDisabled(i == 0);
         }
     }
+    private void toggle(Element parent, String title, boolean value, String yes, String no, Runnable change) {
+        var row = d.box(parent, "row binding");
+        d.text(row, "stretch", title);
+        d.button(row, value ? yes : no, change, value);
+    }
     void collect(Element parent) {
+        d.text(parent, "title", "战斗显示");
+        toggle(parent, "快捷栏出现时机", ui.hudOnChange, "切换时", "常驻", () -> ui.hudOnChange = !ui.hudOnChange);
+        toggle(parent, "快捷栏范围", ui.hudNearby, "相邻三格", "全部", () -> ui.hudNearby = !ui.hudNearby);
+        toggle(parent, "近战与投掷状态", ui.hudSpecial, "显示", "隐藏", () -> ui.hudSpecial = !ui.hudSpecial);
         d.text(parent, "title", "自动收纳");
         d.text(parent, "tag", "携带时转移真实物品，配件计入解锁池。");
         for (int i = 0; i < 3; i++) {
@@ -52,6 +61,7 @@ final class Preferences {
         d.button(tools, "撤销", ui::restoreOptions);
         d.button(tools, "恢复默认", () -> {
             ui.theme = ui.auto = 0; ui.hud = 1;
+            ui.hudOnChange = true; ui.hudNearby = ui.hudSpecial = false;
             for (int i = 1; i < KEYS.length; i++) ui.keys[i] = KEYS[i].getDefaultKey();
         });
         if (ui.state.contains("Link")) d.button(tools, "解除连接", () -> ui.ask("解除后暂停收纳，原库引用不可用。", () -> ui.send("unbind")));

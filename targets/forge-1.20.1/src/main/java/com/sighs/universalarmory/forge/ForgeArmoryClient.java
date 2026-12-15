@@ -24,9 +24,15 @@ public final class ForgeArmoryClient {
         event.enqueueWork(() -> {
             com.sighs.universalarmory.portable.client.PortableClient.panelTheme = PortableThemes.PANEL.get();
             com.sighs.universalarmory.portable.client.PortableClient.hudTheme = PortableThemes.HUD.get();
-            com.sighs.universalarmory.portable.client.PortableClient.saveThemes = (panel, hud) -> {
+            com.sighs.universalarmory.portable.client.PortableClient.quickHudOnChange = PortableThemes.QUICK_ON_CHANGE.get();
+            com.sighs.universalarmory.portable.client.PortableClient.quickHudNearbyOnly = PortableThemes.NEARBY_ONLY.get();
+            com.sighs.universalarmory.portable.client.PortableClient.showSpecialHud = PortableThemes.SHOW_SPECIAL.get();
+            com.sighs.universalarmory.portable.client.PortableClient.saveThemes = (panel, hud, onChange, nearby, special) -> {
                 PortableThemes.PANEL.set(panel);
                 PortableThemes.HUD.set(hud);
+                PortableThemes.QUICK_ON_CHANGE.set(onChange);
+                PortableThemes.NEARBY_ONLY.set(nearby);
+                PortableThemes.SHOW_SPECIAL.set(special);
                 PortableThemes.SPEC.save();
             };
             ApricityUIRegistry.scanPackage("com.sighs.universalarmory.apricity.element");

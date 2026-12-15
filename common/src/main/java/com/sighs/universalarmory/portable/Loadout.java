@@ -148,6 +148,7 @@ public final class Loadout {
             ItemStack item = resolve(player, data, storage, i);
             if (ref.contains("Slot")) ref.putInt("Slot", cell(data, i).getInt("Slot"));
             ref.putBoolean("Ready", supported(item));
+            ArmoryAmmoSource.describe(view, storage, item);
             if (!item.isEmpty()) ref.put("Item", item.save(new CompoundTag()));
         }
         return view;

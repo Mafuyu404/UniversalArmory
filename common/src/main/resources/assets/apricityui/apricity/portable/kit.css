@@ -1,6 +1,6 @@
 html,body { width:100%;height:100%;margin:0;overflow:hidden; }
 .theme0 { --ink:#f6f5ef;--muted:#aabaC7;--base:#0b1016;--layer:#151e27;--tile:#23303b;--line:#374956;--signal:#ffb442;--inverse:#101720; }
-.theme1 { --ink:#101f3a;--muted:#41536a;--base:#d7dfe7;--layer:#f9fcff;--tile:#edf3fa;--line:#adbccc;--signal:#1649db;--inverse:#ffffff; }
+.theme1 { --ink:#ddecfc;--muted:#aac4dc;--base:rgba(9,19,36,.7);--layer:rgba(25,47,72,.62);--tile:rgba(51,78,106,.46);--line:rgba(152,200,242,.36);--signal:#8ecaff;--inverse:#0c223c; }
 .theme2 { --ink:#dbfff9;--muted:#94b9c1;--base:#041118;--layer:#091e26;--tile:#10313b;--line:#21505a;--signal:#54f4c9;--inverse:#061722; }
 .kit { font-family:'Microsoft YaHei',sans-serif;font-size:17px;line-height:1.22;color:var(--ink); }
 .row,.wrap,.column { display:flex;gap:6px; }

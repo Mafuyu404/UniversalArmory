@@ -14,18 +14,17 @@ final class MatrixDesk extends Desk {
         text(top, "serial stretch", title());
         nav(top);
         content(scroll(root, "matrix" + ui.page, "column stretch frame"));
-        var footer = box(root, "row footer");
-        text(footer, "tag stretch", status());
-        if (kit) text(footer, "value", link);
     }
     @Override Element tile(Element parent, ItemStack item, String caption, String count, String style) {
         boolean gun = IGun.getIGunOrNull(item) != null;
         var card = box(parent, style + (gun ? " weapon column" : " goods column"));
         var top = box(card, "row cap");
-        text(top, "tag cut stretch", style.startsWith("slot") || !gun ? caption : label(gun(item).type()));
-        text(top, "value", !count.isEmpty() ? count : gun ? code(gun(item)) : amount(item));
+        text(top, "tag stretch", style.startsWith("slot") || !gun ? caption : label(gun(item).type()));
+        text(top, "value", gun ? reserve(item) : count.isEmpty() ? amount(item) : count);
         art(card, item);
-        text(card, "cut", name(item));
+        var foot = box(card, "row cap");
+        text(foot, "cut stretch", name(item));
+        if (gun) parts(foot, gun(item));
         return card;
     }
     @Override void compose(Element body) {

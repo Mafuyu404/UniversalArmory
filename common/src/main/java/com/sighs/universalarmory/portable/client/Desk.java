@@ -18,7 +18,6 @@ abstract class Desk extends KitView {
     final boolean narrow;
     final List<Choice> choices = new ArrayList<>();
     final boolean kit;
-    final String link;
     record Choice(ItemStack item, int slot, String id, String count, boolean busy) {
         boolean gun() { return IGun.getIGunOrNull(item) != null; }
         String source() { return slot >= 0 ? "背包 " + (slot + 1) : busy ? "使用中" : id.isEmpty() ? "解锁池" : "军械库"; }
@@ -28,7 +27,6 @@ abstract class Desk extends KitView {
         this.ui = ui;
         kit = ui.page == Page.KIT;
         narrow = document.getViewportSize().width() < 1000;
-        link = data.getBoolean("Online") ? "已连接    /    " + data.getString("Link").substring(0, 8) : "未连接    /    潜行右键军械库";
         if (ui.bag) {
             for (int i = 0; i <= 40; i++) {
                 if (!Loadout.bagSlot(i)) continue;
@@ -60,7 +58,13 @@ abstract class Desk extends KitView {
             Element actions = box(dialog, "row");
             button(actions, "取消", () -> ui.confirmation = null);
             button(actions, "确认", () -> { var run = ui.confirmation; ui.confirmation = null; run.run(); }, true);
-        } else shell(root);
+        } else {
+            shell(root);
+            if (!ui.hint.isBlank()) {
+                com.sighs.apricityui.ui.ToastManager.show(ui.hint);
+                ui.hint = "";
+            }
+        }
     }
     void content(Element body) {
         switch (ui.page) {
@@ -86,11 +90,6 @@ abstract class Desk extends KitView {
             case DETAIL -> "配置工坊";
             case OPTIONS -> "偏好设置";
         };
-    }
-    String status() {
-        if (!ui.hint.isBlank()) return ui.hint;
-        if (ui.move >= 0) return "移动 " + address(ui.move) + "    请选择目标位置";
-        return kit ? "左键选装或查看详情    /    右键管理    /    拖动交换    /    [" + PortableClient.label(0) + "] 武装模式" : link;
     }
     Element button(Element parent, String text, Runnable run) { return button(parent, text, run, false); }
     Element button(Element parent, String text, Runnable run, boolean selected) {
@@ -214,7 +213,7 @@ abstract class Desk extends KitView {
         for (int i = 0; i < choices.size(); i++) {
             int index = i;
             Choice choice = choices.get(i);
-            var row = tile(items, choice.item(), choice.source(), choice.count(), "result" + (i == ui.candidate ? " chosen" : ""));
+            var row = tile(items, choice.item(), choice.source(), choice.count(), "result" + (i == candidateIndex() ? " chosen" : ""));
             row.setAttribute("title", name(choice.item()));
             row.addEventListener("click", e -> ui.act(() -> {
                 if (direct && kit && !choice.busy()) apply(choice);
@@ -246,9 +245,13 @@ abstract class Desk extends KitView {
         if (kit && !Loadout.cell(data, ui.selected).isEmpty()) ui.ask("用「" + name(c.item()) + "」替换 " + address(ui.selected) + " 的引用并清除原标记？", submit);
         else submit.run();
     }
+    int candidateIndex() {
+        if (ui.candidate >= 0 && ui.candidate < choices.size()) return ui.candidate;
+        return (!kit || ui.choosing) && !choices.isEmpty() ? 0 : -1;
+    }
     void inspect(Element parent) {
-        Choice c = ui.candidate >= 0 && ui.candidate < choices.size() ? choices.get(ui.candidate)
-                : (!kit || ui.choosing) && !choices.isEmpty() ? choices.get(0) : null;
+        int index = candidateIndex();
+        Choice c = index < 0 ? null : choices.get(index);
         ItemStack stack = c == null ? (kit ? stack(ui.selected) : ItemStack.EMPTY) : c.item();
         if (stack.isEmpty()) {
             Choice firstGun = null, firstGoods = null;
@@ -267,11 +270,13 @@ abstract class Desk extends KitView {
         }
         art(platform(parent), stack);
         var meta = box(parent, "column info");
-        text(meta, "eyebrow", c == null ? "当前装备  /  " + address(ui.selected) : c.source() + "    " + c.count());
+        text(meta, "eyebrow", c == null ? "当前装备  /  " + address(ui.selected) : c.source() + (c.gun() ? "" : "  " + c.count()));
         text(meta, "headline cut", name(stack));
         if (IGun.getIGunOrNull(stack) != null) {
             var entry = gun(stack);
-            text(meta, "tag", label(entry.type()) + "   " + code(entry) + "   /   配件 " + entry.attachmentCount() + "   /   当前 " + amount(stack));
+            var info = box(meta, "row");
+            text(info, "tag", label(entry.type()) + "   /   当前 " + amount(stack) + "   /   " + reserve(stack));
+            parts(info, entry);
             if (ui.theme == 2 || !kit) {
                 var chart = box(meta, "column chart");
                 for (var stat : com.sighs.universalarmory.gui.StatComparison.between(entry, stack)) {

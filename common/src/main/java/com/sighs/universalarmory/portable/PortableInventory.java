@@ -38,6 +38,7 @@ final class PortableInventory {
             String id = entry.inventoryIds().isEmpty() ? "" : entry.inventoryIds().get(0);
             row.putString("Id", id);
             row.putString("Quantity", entry.quantity().toString());
+            ArmoryAmmoSource.describe(view, storage, entry.stack());
             row.putBoolean("Busy", storage.busy(id));
             row.put("Item", entry.stack().save(new CompoundTag()));
             list.add(row);

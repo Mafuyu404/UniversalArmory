@@ -1,38 +1,52 @@
 body,#display { width:100%;height:100%;pointer-events:none;background:transparent; }
-#display { position:fixed;left:0;top:0; }
-#display.shade { background:radial-gradient(ellipse at center,rgba(5,11,20,.76),rgba(4,9,16,.42)); }
-.queue,.systems,.readout,.score,.belt { position:absolute;bottom:4%;gap:4px; }
-.queue,.readout,.score { right:2%;align-items:flex-end; }
-.strip,.keys,.readout,.systems,.score { padding:5px 10px;background-color:rgba(7,14,20,.84); }
-.strip { justify-content:flex-end;border-right:3px solid var(--line);height:32px; }
-.strip.live { height:50px;border-right-color:var(--signal);background:linear-gradient(90deg,rgba(7,14,20,.7),#233343); }
-.strip .profile,.readout .profile,.systems .profile { width:105px;height:36px; }
-.strip .sprite,.keys .sprite { width:32px;height:32px; }
-.summary { max-width:184px;gap:1px; }
-.counter { font-size:23px;font-weight:bold;color:var(--signal); }
+#display { position:fixed;left:0;top:0;text-shadow:1px 2px 3px #03121e; }
+#display.shade { background:rgba(4,12,20,.32); }
+.cluster,.rail { position:absolute;bottom:4%;gap:4px; }
+.cluster { right:2%;align-items:flex-end; }
+.status,.auxiliary,.token { padding:5px 12px;background:linear-gradient(110deg,rgba(6,14,22,.34),rgba(8,19,28,.72)); }
+.status { gap:16px;border-right:4px solid var(--signal); }
+.summary { width:164px;align-items:center;gap:3px; }
+.summary .cut { max-width:100%; }
+.summary .sprite,.sector .sprite { width:52px;height:52px;transform:scale(2.85); }
+.silhouette,.summary .profile { display:block;width:145px;height:52px;object-fit:contain; }
+.values { min-width:116px;gap:2px; }
+.counter { font-size:41px;line-height:1;font-weight:bold; }
+.reserve { font-size:21px;color:var(--muted); }
+.alert { color:#ff946a; }
+.gauge { width:100%;height:5px;background-color:rgba(167,191,218,.26); }
+.charge,.warm { height:100%;background-color:var(--signal); }
+.warm { background-color:#ff835c; }
+.auxiliary .profile { width:84px;height:35px; }
+.auxiliary .sprite,.token .sprite { width:36px;height:36px;transform:scale(2.1); }
+.rail { right:2%;bottom:26%;align-items:flex-end; }
+.token { height:42px;box-sizing:border-box;width:155px;justify-content:space-between;border-right:2px solid var(--line); }
+.token .profile { width:100px;height:38px; }
+.token.live { border-color:var(--signal);width:178px;background-color:rgba(150,97,24,.4); }
 .index { font-weight:bold;font-size:16px; }
 .live .index { color:var(--signal); }
-.belt { bottom:1%;left:0;width:100%;justify-content:center;align-items:flex-end;gap:3px; }
-.token { padding:3px 6px;align-items:center;flex-direction:row;background-color:rgba(232,241,255,.9);border-bottom:3px solid var(--line);gap:2px; }
-.token.live { border-bottom-color:var(--signal);background-color:white; }
-.token .profile { width:6vw;height:32px; }
-.token .sprite { width:32px;height:32px; }
-.score { background-color:#eef4fa;border-left:4px solid var(--signal);bottom:10%; }
-.score .keys { background-color:transparent;padding:0; }
-.systems { left:2%;width:197px;border-left:3px solid var(--signal); }
-.systems .profile { width:94px; }
-.systems .keys { padding:0; }
-.readout { border-top:2px solid var(--signal); }
+.theme1 .rail { left:0;width:100%;bottom:1%;justify-content:center;gap:4px; }
+.theme1 .token { width:10vw;padding:3px 7px;border:0;border-bottom:2px solid var(--line);clip-path:polygon(7% 0,100% 0,93% 100%,0 100%); }
+.theme1 .token .profile { width:7vw; }
+.theme1 .token.live { border-color:var(--signal);background-color:rgba(44,119,185,.48); }
+.theme1 .cluster { bottom:10%; }
+.theme1 .status { flex-direction:row-reverse;border:1px solid var(--line);border-left:4px solid var(--signal);padding:10px 22px;clip-path:polygon(0 0,94% 0,100% 22%,100% 100%,0 100%); }
+.theme1 .counter { font-size:48px; }
+.theme2 .rail { right:auto;left:2%;bottom:5%;align-items:flex-start; }
+.theme2 .token { border:0;border-left:2px solid var(--line);background:linear-gradient(90deg,rgba(5,39,45,.62),transparent); }
+.theme2 .token.live { border-color:var(--signal);background:linear-gradient(90deg,rgba(25,138,131,.62),transparent); }
+.theme2 .status { border:0;border-top:2px solid var(--signal);gap:8px; }
+.theme2 .status canvas { width:84px;height:84px; }
+.theme2 .values { order:1; }
+.theme2 .summary { order:2; }
 .sector,.core { align-items:center;justify-content:center;gap:3px;box-sizing:border-box; }
-.sector .profile { height:62%;width:90%; }
-.sector .sprite { width:39px;height:39px; }
-.core { text-align:center;background-color:rgba(8,16,25,.8);border-radius:50%; }
+.sector .profile { height:65%;width:94%; }
+.core { text-align:center;background-color:rgba(8,16,25,.63);border-radius:50%; }
 .core .summary { max-width:95%; }
-.core .counter { font-size:32px; }
-.theme1 .core,.theme1 .sector { background-color:#eff4fa;border-radius:5px; }
-.theme1 .sector.live { background-color:#96bbff;border-bottom:5px solid #1649db; }
-.theme2 .core { border:1px solid var(--signal);background-color:#0b202e; }
-.theme2 .sector { background-color:rgba(7,26,34,.87);border-bottom:1px solid var(--line); }
-.theme2 .sector.live { border-bottom:3px solid var(--signal);background-color:#103244; }
-.pointer { border:2px solid #101820;border-radius:50%;background-color:white; }
-@media (max-width:1050px) { .queue,.readout,.systems,.score { bottom:18%; } .strip { height:28px; } .strip .profile { width:81px;height:27px; } .sector .sprite { width:30px;height:30px; } }
+.core .counter { font-size:30px; }
+.theme1 .core,.theme1 .sector { background-color:rgba(18,39,66,.64);border:1px solid var(--line);border-radius:0;clip-path:polygon(0 0,89% 0,100% 15%,100% 100%,0 100%); }
+.theme1 .sector.live { background-color:rgba(56,127,182,.54);border-bottom:4px solid var(--signal); }
+.theme2 .core { border:1px solid var(--signal);background-color:rgba(4,27,33,.58); }
+.theme2 .sector { background:transparent; }
+.pointer { border:2px solid #101820;border-radius:50%;background-color:var(--signal); }
+.arrows { color:var(--signal);font-size:22px;font-weight:bold; }
+@media (max-height:690px) { .token { height:5.7vh; } .token .profile { height:5vh; } .rail { bottom:35%; } }

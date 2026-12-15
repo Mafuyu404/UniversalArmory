@@ -2,7 +2,9 @@ package com.sighs.universalarmory.portable.client;
 
 import com.sighs.apricityui.init.Document;
 import com.sighs.apricityui.init.Element;
+import com.sighs.universalarmory.armory.ArmoryAttachmentPool;
 import com.tacz.guns.api.item.IGun;
+import com.tacz.guns.api.item.attachment.AttachmentType;
 import net.minecraft.world.item.ItemStack;
 
 final class SignalDesk extends Desk {
@@ -13,26 +15,74 @@ final class SignalDesk extends Desk {
         insignia(head);
         text(head, "brand", "SIGNAL");
         text(head, "serial stretch", "03   //   " + title());
-        text(head, "value", link);
+        nav(head);
         content(scroll(root, "signal" + ui.page, "split stretch signalBody"));
-        var dock = box(root, "wrap dock");
-        nav(dock);
-        text(dock, "tag stretch", status());
+    }
+
+    private void modules(Element parent, ItemStack stack, boolean compact) {
+        var api = IGun.getIGunOrNull(stack);
+        var strip = box(parent, compact ? "row stockStrip" : "wrap stockModules");
+        int slots = 0;
+        for (var type : AttachmentType.values()) {
+            if (type == AttachmentType.NONE) continue;
+            var id = api.getAttachmentId(stack, type);
+            boolean builtin = id == null || "tacz:empty".equals(id.toString());
+            if (builtin) id = api.getBuiltInAttachmentId(stack, type);
+            boolean filled = id != null && !"tacz:empty".equals(id.toString());
+            if (!filled && !api.allowAttachmentType(stack, type)) continue;
+            slots++;
+            String title = label(type.name());
+            var part = filled ? ArmoryAttachmentPool.stack(id.toString()) : ItemStack.EMPTY;
+            String caption = !filled ? "空槽" : part.isEmpty() ? id.getPath() : name(part);
+            if (filled && builtin) title += " · 内置";
+            var cell = box(strip, (compact ? "row stockSocket" : "row stockModule") + (filled ? " filled" : ""));
+            cell.setAttribute("title", title + " / " + caption);
+            if (!part.isEmpty()) art(cell, part);
+            else text(cell, compact ? "tag" : "vacant", compact ? label(type.name()) : "—");
+            if (!compact) {
+                var info = box(cell, "column stretch");
+                text(info, "tag", title);
+                text(info, "cut", caption);
+            }
+        }
+        if (slots == 0) text(strip, "tag", "无配件槽");
+    }
+
+    private Element stockRow(Element parent, ItemStack item, String style) {
+        var entry = gun(item);
+        var row = box(parent, style + " row weapon");
+        art(row, item);
+        var copy = box(row, "column stretch stockCopy");
+        var head = box(copy, "row");
+        text(head, "stockName stretch cut", entry.name());
+        parts(head, entry);
+        text(copy, "stockFacts cut", label(entry.type()) + "   /   当前 " + amount(item) + "   /   " + reserve(item));
+        modules(copy, item, true);
+        return row;
+    }
+
+    @Override void actions(Element parent, Choice choice) {
+        if (!kit && choice.gun()) modules(parent, choice.item(), false);
+        super.actions(parent, choice);
     }
 
     @Override Element tile(Element parent, ItemStack item, String caption, String count, String style) {
         boolean weapon = IGun.getIGunOrNull(item) != null;
+        if (!kit && weapon) return stockRow(parent, item, style);
         boolean slot = style.startsWith("slot");
-        var row = box(parent, style + (weapon ? " weapon" : " goods") + (slot ? " column" : " row"));
-        if (slot) text(row, "tag", caption);
-        art(row, item);
-        var info = box(row, "column stretch");
-        text(info, "cut", name(item));
-        if (weapon && !slot) {
-            var model = gun(item);
-            text(info, "tag cut", code(model) + "   /   " + model.attachmentCount() + " 件");
+        var row = box(parent, style + (weapon ? " weapon" : " goods") + (slot && weapon ? " column" : " row"));
+        if (slot && weapon) {
+            var cap = box(row, "row cap");
+            text(cap, "tag stretch", caption); parts(cap, gun(item));
         }
-        if (!count.isEmpty() || !weapon) text(row, "value", count.isEmpty() ? amount(item) : count);
+        art(row, item);
+        var info = box(row, slot && weapon ? "row cap" : "column stretch");
+        if (slot && !weapon) text(info, "tag", caption);
+        text(info, "cut stretch", name(item));
+        if (weapon) {
+            text(info, "tag", reserve(item));
+            if (!slot) parts(row, gun(item));
+        } else text(info, "value", count.isEmpty() ? amount(item) : count);
         return row;
     }
 
@@ -45,7 +95,7 @@ final class SignalDesk extends Desk {
             rackHeader(rack); rows(rack); controls(rack);
         }
         var monitor = scroll(body, "monitor", "column monitor");
-        text(monitor, "eyebrow", "03   /   检查器");
+        text(monitor, "eyebrow", kit ? "03   /   检查器" : "02   /   库存详情");
         inspect(monitor);
         links(monitor);
     }
@@ -54,8 +104,7 @@ final class SignalDesk extends Desk {
         var list = box(body, "column signalList");
         w.sockets(list); w.pool(list);
         var center = scroll(body, "detail", "column stretch monitor");
-        w.model(center); w.tools(center);
-        w.stats(box(body, "column commands"));
+        w.model(center); w.stats(center); w.tools(center);
     }
 
     @Override void settings(Element body, Preferences prefs) {

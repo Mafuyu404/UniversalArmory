@@ -28,9 +28,8 @@ public final class PortableScreen extends ApricityScreen {
     Page page = Page.KIT, origin = Page.KIT;
     int theme = panelTheme, hud = hudTheme, auto, capture = -1;
     int selected, move = -1, drag = -1, number, candidate = -1;
-    boolean bag, sort, choosing, sandbox;
+    boolean bag, sort, choosing, hudOnChange, hudNearby, hudSpecial;
     String filter = "GUN", search = "", focus = "", slot = "", sources = "", hint = "", query = "";
-    ItemStack draft = ItemStack.EMPTY, saved = ItemStack.EMPTY;
     String question;
     Runnable confirmation;
     private Document doc;
@@ -108,13 +107,10 @@ public final class PortableScreen extends ApricityScreen {
     }
     void restoreOptions() {
         theme = panelTheme; hud = hudTheme; auto = state.getInt("Auto");
+        hudOnChange = quickHudOnChange; hudNearby = quickHudNearbyOnly; hudSpecial = showSpecialHud;
         for (int i = 0; i < keys.length; i++) keys[i] = KEYS[i].getKey();
     }
     void navigate(Page next) {
-        if (page == Page.DETAIL && (!draft.isEmpty() || sandbox)) {
-            ask("放弃未应用的预装？", () -> { discard(); navigate(next); });
-            return;
-        }
         if (page == Page.OPTIONS) restoreOptions();
         if (page != Page.DETAIL || origin != next) {
             number = 0; bag = false; filter = next == Page.KIT ? "GUN" : ""; search = "";
@@ -125,7 +121,6 @@ public final class PortableScreen extends ApricityScreen {
         move = candidate = -1;
         send("page");
     }
-    void discard() { draft = saved = ItemStack.EMPTY; sandbox = false; sources = ""; }
     void detail(String id) {
         origin = page;
         page = Page.DETAIL;
@@ -164,14 +159,15 @@ public final class PortableScreen extends ApricityScreen {
             focus = msg.getString("Focus");
             if (pending.equals("settings")) {
                 panelTheme = theme; hudTheme = hud;
-                saveThemes.accept(theme, hud);
+                quickHudOnChange = hudOnChange; quickHudNearbyOnly = hudNearby; showSpecialHud = hudSpecial;
+                saveThemes.save(theme, hud, hudOnChange, hudNearby, hudSpecial);
                 for (int i = 1; i < keys.length; i++) KEYS[i].setKey(keys[i]);
                 KeyMapping.resetMapping();
                 mc.options.save();
             }
             if (!pending.equals("page")) {
-                discard();
-                hint = pending.equals("assign") ? "已引用 · 物品仍在原处" : "已保存";
+                sources = "";
+                hint = "";
                 candidate = -1;
                 if (pending.equals("assign")) choosing = false;
                 int start = selected / 3 * 3;

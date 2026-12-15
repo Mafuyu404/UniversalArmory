@@ -18,14 +18,15 @@ import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 
 import java.util.*;
-import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 
 public final class PortableClient {
     private static final Minecraft MC = Minecraft.getInstance();
     public static final KeyMapping[] KEYS = {key("mode", 88), key("wheel", 258), key("melee", 70), key("throw", 71), key("interact", 69), key("previous", 81)};
+    public interface ThemeSaver { void save(int panel, int hud, boolean onChange, boolean nearby, boolean special); }
     public static int panelTheme, hudTheme = 1;
-    public static BiConsumer<Integer, Integer> saveThemes;
+    public static boolean quickHudOnChange = true, quickHudNearbyOnly, showSpecialHud;
+    public static ThemeSaver saveThemes;
     static CompoundTag view = new CompoundTag();
     static int current, hover = -1;
     static double dx, dy;

@@ -58,9 +58,15 @@ class KitView {
     static ArmoryEntry gun(ItemStack stack) {
         return new ArmoryEntry(ArmoryItemIdentity.key(stack), stack, BigInteger.ONE, List.of(), ArmoryEntry.Origin.INVENTORY, -1);
     }
-    static String code(ArmoryEntry entry) {
-        int hash = entry.key().hashCode();
-        return String.format("#%04X", (hash ^ (hash >>> 16)) & 65535);
+    void parts(Element parent, ArmoryEntry entry) {
+        var badge = box(parent, "row fittings");
+        badge.setAttribute("title", "已装配件");
+        badge.setInnerHTML("<svg width='18' height='18' viewBox='0 0 24 24'><path fill='#91c6de' d='M2 3H11V7H22V10H11V14H2Z M2 17H13V13H22V22H13V20H2Z'/></svg>");
+        text(badge, "value", String.valueOf(entry.attachmentCount()));
+    }
+    String reserve(ItemStack item) {
+        var type = com.sighs.universalarmory.portable.ArmoryAmmoSource.type(item);
+        return type == null || !data.getCompound("Reserves").contains(type.toString()) ? "备弹 —" : "备弹 " + data.getCompound("Reserves").getInt(type.toString());
     }
     static String amount(ItemStack stack) {
         IGun gun = IGun.getIGunOrNull(stack);
@@ -76,7 +82,7 @@ class KitView {
             image.setAttribute("class", "profile");
         } else {
             image = new com.sighs.apricityui.element.Item(document);
-            image.setTextContent(stack.save(new CompoundTag()).toString());
+            image.setTextContent(stack.copyWithCount(1).save(new CompoundTag()).toString());
             image.setAttribute("class", "sprite");
         }
         parent.append(image);

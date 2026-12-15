@@ -30,6 +30,6 @@ public final class ArmedDisplayEvents {
         if (!PortableClient.active()) return;
         var id = event.getOverlay().id();
         if (id.equals(VanillaGuiOverlay.HOTBAR.id()) || id.equals(VanillaGuiOverlay.ITEM_NAME.id())
-                || id.toString().equals("tacz:tac_gun_hud_overlay") || id.toString().equals("tacz:tac_interact_key_overlay")) event.setCanceled(true);
+                || id.toString().equals("tacz:tac_heat_bar") || id.toString().equals("tacz:tac_gun_hud_overlay") || id.toString().equals("tacz:tac_interact_key_overlay")) event.setCanceled(true);
     }
 }
