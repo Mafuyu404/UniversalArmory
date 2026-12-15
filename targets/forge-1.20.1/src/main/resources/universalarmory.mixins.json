@@ -1,11 +1,14 @@
 {
   "required": true,
   "minVersion": "0.8",
+  "refmap": "universalarmory.refmap.json",
   "package": "com.sighs.universalarmory.mixin",
   "compatibilityLevel": "JAVA_17",
   "mixins": [
+    "PortableHandMixin", "PortableServerMixin", "PortableAmmoMixin", "PortableGunMixin", "PortableDrawMixin"
   ],
   "client": [
+    "PortableKeyboardMixin", "PortableMouseMixin", "PortableUseMixin"
   ],
   "injectors": {
     "defaultRequire": 1

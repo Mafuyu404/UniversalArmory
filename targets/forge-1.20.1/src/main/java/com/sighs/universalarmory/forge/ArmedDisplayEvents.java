@@ -1,0 +1,35 @@
+package com.sighs.universalarmory.forge;
+
+import com.sighs.universalarmory.Universalarmory;
+import com.sighs.universalarmory.portable.client.ArmedDisplay;
+import com.sighs.universalarmory.portable.client.PortableClient;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
+import net.minecraftforge.client.event.RenderGuiOverlayEvent;
+import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+@Mod.EventBusSubscriber(modid = Universalarmory.MODID, value = Dist.CLIENT)
+public final class ArmedDisplayEvents {
+    private ArmedDisplayEvents() { }
+
+    @SubscribeEvent public static void frame(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) return;
+        PortableClient.tick();
+        ArmedDisplay.update();
+    }
+    @SubscribeEvent public static void disconnected(ClientPlayerNetworkEvent.LoggingOut event) {
+        PortableClient.reset();
+        ArmedDisplay.close();
+    }
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void suppress(RenderGuiOverlayEvent.Pre event) {
+        if (!PortableClient.active()) return;
+        var id = event.getOverlay().id();
+        if (id.equals(VanillaGuiOverlay.HOTBAR.id()) || id.equals(VanillaGuiOverlay.ITEM_NAME.id())
+                || id.toString().equals("tacz:tac_gun_hud_overlay") || id.toString().equals("tacz:tac_interact_key_overlay")) event.setCanceled(true);
+    }
+}

@@ -18,6 +18,10 @@ public final class ArmoryRequestHandler {
     private ArmoryRequestHandler() {
     }
 
+    public static void portable(ServerPlayer player, CompoundTag request) {
+        com.sighs.universalarmory.portable.PortableService.handle(player, request);
+    }
+
     public static CompoundTag handle(ServerPlayer player, BlockPos pos, String action, int slot, String entryId,
                                      int amount, int page, CompoundTag options) {
         if (action.equals("close")) {

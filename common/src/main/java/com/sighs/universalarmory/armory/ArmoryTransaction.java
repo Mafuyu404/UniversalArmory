@@ -19,11 +19,21 @@ public final class ArmoryTransaction {
     private final ArmoryStorage draft = new ArmoryStorage(() -> { });
     private boolean committed;
 
+    private final ArmoryStorage actual;
+    private final long revision;
+
     public ArmoryTransaction(ServerPlayer player, ArmoryBlockEntity armory) {
+        this(player, armory, armory.storage());
+    }
+
+    public ArmoryTransaction(ServerPlayer player, ArmoryBlockEntity armory, ArmoryStorage actual) {
         this.player = player;
         this.armory = armory;
-        originalStorage = armory.storage().save();
+        this.actual = actual;
+        revision = actual.revision();
+        originalStorage = actual.save();
         draft.load(originalStorage);
+        draft.copyLeases(actual);
         for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
             ItemStack stack = player.getInventory().getItem(slot);
             originalInventory.add(stack.copy());
@@ -164,24 +174,26 @@ public final class ArmoryTransaction {
     }
 
     public void commit() {
-        if (committed || !armory.storage().save().equals(originalStorage)) {
+        if (committed || actual.revision() != revision || !actual.save().equals(originalStorage)) {
             throw new IllegalArgumentException("军械库已变化，请刷新后重试");
         }
         for (int slot = 0; slot < originalInventory.size(); slot++) {
-            ItemStack original = originalInventory.get(slot);
-            ItemStack current = player.getInventory().getItem(slot);
-            if (original.getCount() != current.getCount() || !ItemStack.isSameItemSameTags(original, current)) {
+            if (!ItemStack.matches(originalInventory.get(slot), player.getInventory().getItem(slot))) {
                 throw new IllegalArgumentException("背包已变化，请刷新后重试");
             }
         }
-        armory.storage().replaceWith(draft);
+        actual.replaceWith(draft);
         for (int slot = 0; slot < inventory.size(); slot++) {
-            player.getInventory().setItem(slot, inventory.get(slot));
+            if (!ItemStack.matches(originalInventory.get(slot), inventory.get(slot))) {
+                player.getInventory().setItem(slot, inventory.get(slot));
+            }
         }
         player.getInventory().setChanged();
         player.containerMenu.broadcastChanges();
-        armory.setChanged();
-        player.serverLevel().updateNeighbourForOutputSignal(armory.getBlockPos(), armory.getBlockState().getBlock());
+        if (armory != null) {
+            armory.setChanged();
+            player.serverLevel().updateNeighbourForOutputSignal(armory.getBlockPos(), armory.getBlockState().getBlock());
+        }
         committed = true;
     }
 

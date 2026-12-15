@@ -1,0 +1,15 @@
+html,body { width:100%;height:100%;margin:0;overflow:hidden; }
+.theme0 { --ink:#f6f5ef;--muted:#aabaC7;--base:#0b1016;--layer:#151e27;--tile:#23303b;--line:#374956;--signal:#ffb442;--inverse:#101720; }
+.theme1 { --ink:#101f3a;--muted:#41536a;--base:#d7dfe7;--layer:#f9fcff;--tile:#edf3fa;--line:#adbccc;--signal:#1649db;--inverse:#ffffff; }
+.theme2 { --ink:#dbfff9;--muted:#94b9c1;--base:#041118;--layer:#091e26;--tile:#10313b;--line:#21505a;--signal:#54f4c9;--inverse:#061722; }
+.kit { font-family:'Microsoft YaHei',sans-serif;font-size:17px;line-height:1.22;color:var(--ink); }
+.row,.wrap,.column { display:flex;gap:6px; }
+.row,.wrap { flex-direction:row;align-items:center; }
+.wrap { flex-wrap:wrap; }
+.column { flex-direction:column; }
+.stretch { flex:1;min-width:0;min-height:0; }
+.cut { overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0; }
+.tag,.hash { font-size:15px;color:var(--muted); }
+.value { font-weight:bold;color:var(--signal); }
+.profile { display:block;width:100%;height:54px;pointer-events:none; }
+.sprite { display:block;width:38px;height:38px;flex-shrink:0;pointer-events:none;transform:scale(1.7); }

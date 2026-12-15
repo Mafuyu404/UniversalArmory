@@ -197,11 +197,16 @@ public final class ArmoryAttachmentPool {
 
     public static List<Option> options(ServerPlayer player, ArmoryBlockEntityAccess access, ItemStack target,
                                        String targetEntryId, ArmoryTransaction transaction) {
+        return options(player, access, target, targetEntryId, transaction, true);
+    }
+
+    public static List<Option> options(ServerPlayer player, ArmoryBlockEntityAccess access, ItemStack target,
+                                       String targetEntryId, ArmoryTransaction transaction, boolean crafting) {
         List<Option> result = new ArrayList<>();
         if (ArmoryItemIdentity.kind(target) != ArmoryItemIdentity.Kind.GUN) {
             return result;
         }
-        Map<ResourceLocation, Recipe<?>> recipes = attachmentRecipes(player);
+        Map<ResourceLocation, Recipe<?>> recipes = crafting ? attachmentRecipes(player) : Map.of();
         List<ItemStack> inventory = transaction.inventorySnapshot();
         Set<String> seen = new LinkedHashSet<>();
         for (AttachmentType type : AttachmentType.values()) {

@@ -17,6 +17,10 @@ public final class ArmorySavedData extends SavedData {
                 ArmorySavedData::load, ArmorySavedData::new, "universalarmory_inventories");
     }
 
+    public ArmoryStorage findExisting(UUID id) {
+        return inventories.get(id);
+    }
+
     public ArmoryStorage inventory(UUID id, ArmoryStorage migrated) {
         ArmoryStorage existing = inventories.get(id);
         if (existing != null) {

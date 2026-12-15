@@ -65,9 +65,7 @@ def debugRuntime = configurations.create('hotDebugRuntime') {
 def dependencyConfiguration = debugRuntime.name
 if (plugins.hasPlugin('net.neoforged.moddev.legacyforge')) {
     dependencyConfiguration = obfuscation.createRemappingConfiguration(debugRuntime).name
-    legacyForge.runs.configureEach {
-        additionalRuntimeClasspathConfiguration.extendsFrom(debugRuntime)
-    }
+    configurations.named('runtimeClasspath').configure { extendsFrom(debugRuntime) }
 } else if (plugins.hasPlugin('net.neoforged.moddev')) {
     neoForge.runs.configureEach {
         additionalRuntimeClasspathConfiguration.extendsFrom(debugRuntime)

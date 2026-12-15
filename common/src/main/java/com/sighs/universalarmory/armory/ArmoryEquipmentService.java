@@ -32,7 +32,18 @@ public final class ArmoryEquipmentService {
     }
 
     public static Result perform(ServerPlayer player, ArmoryBlockEntity armory, String action, String entryId, CompoundTag operation) {
-        ArmoryTransaction transaction = new ArmoryTransaction(player, armory);
+        return perform(new ArmoryTransaction(player, armory), action, entryId, operation, false);
+    }
+
+    public static Result portable(ServerPlayer player, ArmoryStorage storage, String action, String entryId, CompoundTag operation) {
+        if (!List.of("install", "uninstall", "apply-code", "reload").contains(action) || operation.contains("Recipe")) {
+            throw new IllegalArgumentException("便携武装不能制作物品");
+        }
+        return perform(new ArmoryTransaction(player, null, storage), action, entryId, operation, true);
+    }
+
+    private static Result perform(ArmoryTransaction transaction, String action, String entryId, CompoundTag operation, boolean portable) {
+        ServerPlayer player = transaction.player();
         ItemStack result;
         BigInteger count = BigInteger.ONE;
         if (action.equals("craft")) {
@@ -59,7 +70,16 @@ public final class ArmoryEquipmentService {
                 throw new IllegalArgumentException("库存中的目标枪械已不存在，请刷新");
             }
             if (action.equals("reload")) {
-                reload(result, transaction);
+                if (portable) {
+                    GunData data = gunData(result);
+                    int missing = AttachmentDataUtils.getAmmoCountWithAttachment(result, data) - gun.getCurrentAmmoCount(result);
+                    if (gun.useInventoryAmmo(result) || gun.useDummyAmmo(result) || missing <= 0) {
+                        throw new IllegalArgumentException("无法补充或已满");
+                    }
+                    int supplied = com.sighs.universalarmory.portable.ArmoryAmmoSource.take(transaction.storage(), data.getAmmoId(), missing, true);
+                    if (supplied == 0) throw new IllegalArgumentException("军械库没有可用弹药");
+                    gun.setCurrentAmmoCount(result, gun.getCurrentAmmoCount(result) + supplied);
+                } else reload(result, transaction);
             } else {
                 if (gun.hasAttachmentLock(result)) {
                     throw new IllegalArgumentException("该枪械已锁定配件改装");

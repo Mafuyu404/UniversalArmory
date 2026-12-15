@@ -22,6 +22,10 @@ public class ArmoryBlockEntity extends BlockEntity {
         super(com.sighs.universalarmory.spi.ArmoryServices.platform().armoryBlockEntityType(), pos, blockState);
     }
 
+    public UUID inventoryId() {
+        return inventoryId;
+    }
+
     public ArmoryStorage storage() {
         if (!(level instanceof ServerLevel serverLevel)) {
             throw new IllegalStateException("Armory inventory is server-owned");

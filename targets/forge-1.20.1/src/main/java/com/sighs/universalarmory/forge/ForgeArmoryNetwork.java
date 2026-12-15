@@ -14,7 +14,15 @@ import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public final class ForgeArmoryNetwork {
-    private static final String VERSION = "2";
+    private static final String VERSION = "3";
+
+    private record PortableRequest(CompoundTag message) { }
+    private record PortableResponse(CompoundTag message) { }
+
+    public static void portable(ServerPlayer player, CompoundTag message) {
+        if (player == null) CHANNEL.sendToServer(new PortableRequest(message));
+        else CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new PortableResponse(message));
+    }
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(Universalarmory.MODID, "armory"), () -> VERSION, VERSION::equals, VERSION::equals);
     private static boolean registered;
@@ -51,6 +59,21 @@ public final class ForgeArmoryNetwork {
                 .decoder(buffer -> new Open(buffer.readBlockPos()))
                 .consumerMainThread((packet, context) -> {
                     com.sighs.universalarmory.GUI.openBound(packet.pos);
+                    context.get().setPacketHandled(true);
+                }).add();
+        CHANNEL.messageBuilder(PortableRequest.class, 3, NetworkDirection.PLAY_TO_SERVER)
+                .encoder((packet, buffer) -> buffer.writeNbt(packet.message))
+                .decoder(buffer -> new PortableRequest(buffer.readNbt()))
+                .consumerMainThread((packet, context) -> {
+                    ServerPlayer sender = context.get().getSender();
+                    if (sender != null && packet.message != null) ArmoryRequestHandler.portable(sender, packet.message);
+                    context.get().setPacketHandled(true);
+                }).add();
+        CHANNEL.messageBuilder(PortableResponse.class, 4, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder((packet, buffer) -> buffer.writeNbt(packet.message))
+                .decoder(buffer -> new PortableResponse(buffer.readNbt()))
+                .consumerMainThread((packet, context) -> {
+                    com.sighs.universalarmory.portable.client.PortableClient.accept(packet.message);
                     context.get().setPacketHandled(true);
                 }).add();
     }

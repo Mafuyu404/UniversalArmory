@@ -1,0 +1,103 @@
+package com.sighs.universalarmory.portable.client;
+
+import com.sighs.apricityui.init.Document;
+import com.sighs.apricityui.init.Element;
+import com.sighs.universalarmory.apricity.element.GunShowElement;
+import com.sighs.universalarmory.armory.ArmoryEntry;
+import com.sighs.universalarmory.armory.ArmoryItemIdentity;
+import com.sighs.universalarmory.portable.Loadout;
+import com.sighs.universalarmory.util.PlainText;
+import com.tacz.guns.api.item.IGun;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.item.ItemStack;
+import net.minecraftforge.registries.ForgeRegistries;
+
+import java.math.BigInteger;
+import java.util.List;
+import java.util.Locale;
+
+class KitView {
+    final Document document;
+    final CompoundTag data;
+
+    KitView(Document document, CompoundTag data) {
+        this.document = document;
+        this.data = data;
+    }
+
+    Element add(Element parent, String tag, String style, String content) {
+        Element element = Element.init(document.createElement(tag));
+        element.setAttribute("class", style);
+        if (!content.isEmpty()) element.setTextContent(content);
+        parent.append(element);
+        return element;
+    }
+    Element box(Element parent, String style) { return add(parent, "div", style, ""); }
+    Element text(Element parent, String style, String content) { return add(parent, "span", style, content); }
+    static String name(ItemStack stack) { return PlainText.strip(stack.getHoverName().getString()); }
+    static String address(int i) { return (i / 3 + 1) + "" + (char) ('A' + i % 3); }
+    static String label(String type) {
+        return switch (type.toLowerCase(Locale.ROOT)) {
+            case "rifle" -> "突击步枪";
+            case "smg" -> "冲锋枪";
+            case "mg" -> "机枪";
+            case "sniper" -> "狙击步枪";
+            case "pistol" -> "手枪";
+            case "shotgun" -> "霰弹枪";
+            case "rpg" -> "发射器";
+            case "scope" -> "瞄具";
+            case "muzzle" -> "枪口";
+            case "barrel" -> "枪管";
+            case "grip" -> "握把";
+            case "stock" -> "枪托";
+            case "laser" -> "激光";
+            case "extended_mag" -> "弹匣";
+            default -> type;
+        };
+    }
+    static ArmoryEntry gun(ItemStack stack) {
+        return new ArmoryEntry(ArmoryItemIdentity.key(stack), stack, BigInteger.ONE, List.of(), ArmoryEntry.Origin.INVENTORY, -1);
+    }
+    static String code(ArmoryEntry entry) {
+        int hash = entry.key().hashCode();
+        return String.format("#%04X", (hash ^ (hash >>> 16)) & 65535);
+    }
+    static String amount(ItemStack stack) {
+        IGun gun = IGun.getIGunOrNull(stack);
+        if (gun != null) return String.valueOf(gun.getCurrentAmmoCount(stack) + (gun.hasBulletInBarrel(stack) ? 1 : 0));
+        return stack.isDamageableItem() ? "耐久 " + (stack.getMaxDamage() - stack.getDamageValue()) + "/" + stack.getMaxDamage() : "×" + stack.getCount();
+    }
+    Element art(Element parent, ItemStack stack) {
+        Element image;
+        if (IGun.getIGunOrNull(stack) != null) {
+            image = new GunShowElement(document);
+            image.setAttribute("item", String.valueOf(ForgeRegistries.ITEMS.getKey(stack.getItem())));
+            if (stack.hasTag()) image.setAttribute("nbt", stack.getTag().toString());
+            image.setAttribute("class", "profile");
+        } else {
+            image = new com.sighs.apricityui.element.Item(document);
+            image.setTextContent(stack.save(new CompoundTag()).toString());
+            image.setAttribute("class", "sprite");
+        }
+        parent.append(image);
+        return image;
+    }
+    void insignia(Element parent) {
+        var mark = box(parent, "row mark");
+        for (int i = 0; i < 3; i++) box(mark, "blade blade" + i);
+    }
+    Element platform(Element parent) {
+        var stage = box(parent, "stage");
+        var reticle = box(stage, "reticle");
+        for (int i = 0; i < 4; i++) box(reticle, "corner corner" + i);
+        return stage;
+    }
+    String badges(int i) {
+        String tags = address(i);
+        if (Loadout.preferred(data, i / 3) == i) tags += "  首选";
+        if (Loadout.find(data, "Melee") == i) tags += "  " + PortableClient.label(2);
+        if (Loadout.find(data, "Throw") == i) tags += "  " + PortableClient.label(3);
+        return tags;
+    }
+    ItemStack stack(int i) { return ItemStack.of(Loadout.cell(data, i).getCompound("Item")); }
+}

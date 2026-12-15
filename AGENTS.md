@@ -18,7 +18,7 @@
 
 - 运行时行为验证必须通过 AutoJS MCP 的热执行/热调试完成：先 `status` 确认可用 side 与引擎，再用 `eval_js` 注入短脚本、回读真实状态并形成可重复断言。
 - `forge-1.20.1` 在加载器配置后应用 `gradle/target-conventions/hot-debug.gradle`，AutoJS 从 Sighs Maven 解析，当前固定 `debug_autojs_version=1.0.2`；Rhino、KubeJS 与支持模组坐标同样只放该 target 的 `gradle.properties`。
-- 启动前执行 `verifyHotDebug`，再用 `runClient` / `runServer` 启动。默认探活 `http://127.0.0.1:25585/health`，MCP 地址为 `/mcp`。
+- 启动前执行 `verifyHotDebug`，再用 `runClient` / `runServer` 启动。默认探活 `http://127.0.0.1:25585/health`，MCP 地址为 `/mcp`。Legacy Forge 需要通过 `runtimeClasspath` 发现热调试模组；TaCZ 已带 MixinExtras，不重复加入旧版。若本机 `run/mods` 已有相同模组，使用 `-Parmory.isolatedRun` 在 target 的 `build/portable-run/<client|server>` 启动，`clean` 会清理这些临时存档，不要在其中存放正式世界。
 - 每次热执行检查 `isError`、`ok` 与 `diagnostics`，成功后还须回读状态。改变权威世界数据使用 server side；界面、输入和后台调试使用 client side，结束后恢复后台状态。
 - Java、Mixin 和启动期注册内容不支持靠脚本热替换，仍需构建重启后再用 AutoJS 验证。端点只允许本机使用，不提交 token。
 

@@ -15,8 +15,20 @@ public final class ForgeArmoryClient {
     }
 
     @SubscribeEvent
+    public static void keys(net.minecraftforge.client.event.RegisterKeyMappingsEvent event) {
+        for (var key : com.sighs.universalarmory.portable.client.PortableClient.KEYS) event.register(key);
+    }
+
+    @SubscribeEvent
     public static void setup(FMLClientSetupEvent event) {
         event.enqueueWork(() -> {
+            com.sighs.universalarmory.portable.client.PortableClient.panelTheme = PortableThemes.PANEL.get();
+            com.sighs.universalarmory.portable.client.PortableClient.hudTheme = PortableThemes.HUD.get();
+            com.sighs.universalarmory.portable.client.PortableClient.saveThemes = (panel, hud) -> {
+                PortableThemes.PANEL.set(panel);
+                PortableThemes.HUD.set(hud);
+                PortableThemes.SPEC.save();
+            };
             ApricityUIRegistry.scanPackage("com.sighs.universalarmory.apricity.element");
             Element.register("gunshow", (document, tagName) -> new GunShowElement(document));
         });

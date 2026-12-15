@@ -17,9 +17,52 @@ public final class ArmoryStorage {
     private final Map<String, StoredItem> entries = new LinkedHashMap<>();
     private final Map<String, BigInteger> attachmentUnlocks = new LinkedHashMap<>();
     private final Runnable changed;
+    private final Map<String, UUID> leases = new LinkedHashMap<>();
+    private long revision;
 
     public ArmoryStorage(Runnable changed) {
-        this.changed = changed;
+        this.changed = () -> {
+            revision++;
+            changed.run();
+        };
+    }
+
+    public long revision() { return revision; }
+
+    public boolean busy(String id) { return leases.containsKey(id); }
+
+    public boolean available(String id, UUID user) {
+        return entries.containsKey(id) && (!busy(id) || user.equals(leases.get(id)));
+    }
+
+    public String acquire(String id, UUID user) {
+        if (!available(id, user)) throw new IllegalArgumentException("库存物品已被占用");
+        StoredItem entry = entries.get(id);
+        if (entry.quantity.compareTo(BigInteger.ONE) > 0) {
+            entry.quantity = entry.quantity.subtract(BigInteger.ONE);
+            id = UUID.randomUUID().toString();
+            entries.put(id, new StoredItem(id, entry.prototype.copy(), BigInteger.ONE));
+        }
+        leases.put(id, user);
+        changed.run();
+        return id;
+    }
+
+    public void release(String id, UUID user) {
+        if (leases.remove(id, user)) changed.run();
+    }
+
+    public ItemStack inUse(String id, UUID user) {
+        if (!user.equals(leases.get(id))) return ItemStack.EMPTY;
+        return entries.get(id).prototype;
+    }
+
+    public void dirty() { changed.run(); }
+
+    void copyLeases(ArmoryStorage source) { leases.putAll(source.leases); }
+
+    private void requireIdle(String id) {
+        if (busy(id)) throw new IllegalArgumentException("该物品正在使用中");
     }
 
     public String deposit(ItemStack stack) {
@@ -38,7 +81,7 @@ public final class ArmoryStorage {
             return "";
         }
         for (StoredItem entry : entries.values()) {
-            if (ItemStack.isSameItemSameTags(entry.prototype, prototype)) {
+            if (!busy(entry.id) && ItemStack.isSameItemSameTags(entry.prototype, prototype)) {
                 entry.quantity = entry.quantity.add(amount);
                 changed.run();
                 return entry.id;
@@ -53,6 +96,7 @@ public final class ArmoryStorage {
     }
 
     public ItemStack withdraw(String id, int requested) {
+        requireIdle(id);
         StoredItem entry = entries.get(id);
         if (entry == null || requested <= 0) {
             return ItemStack.EMPTY;
@@ -108,6 +152,7 @@ public final class ArmoryStorage {
     }
 
     public void replacePrototype(String id, ItemStack stack) {
+        requireIdle(id);
         StoredItem entry = entries.get(id);
         if (entry == null || stack.isEmpty()) {
             throw new IllegalArgumentException("Stored item no longer exists");
@@ -141,6 +186,7 @@ public final class ArmoryStorage {
     }
 
     public boolean consume(String id, BigInteger amount) {
+        requireIdle(id);
         StoredItem entry = entries.get(id);
         if (entry == null || amount.signum() <= 0 || entry.quantity.compareTo(amount) < 0) {
             return false;
@@ -154,7 +200,20 @@ public final class ArmoryStorage {
     }
 
     public void replaceWith(ArmoryStorage replacement) {
-        load(replacement.save());
+        for (String id : leases.keySet()) {
+            if (!quantity(id).equals(replacement.quantity(id)) || !ItemStack.matches(prototype(id), replacement.prototype(id))) {
+                throw new IllegalArgumentException("该物品正在使用中");
+            }
+        }
+        entries.keySet().retainAll(replacement.entries.keySet());
+        for (StoredItem updated : replacement.entries.values()) {
+            StoredItem old = entries.get(updated.id);
+            if (old == null || !old.quantity.equals(updated.quantity) || !ItemStack.matches(old.prototype, updated.prototype)) {
+                entries.put(updated.id, new StoredItem(updated.id, updated.prototype.copy(), updated.quantity));
+            }
+        }
+        attachmentUnlocks.clear();
+        attachmentUnlocks.putAll(replacement.attachmentUnlocks);
         changed.run();
     }
 

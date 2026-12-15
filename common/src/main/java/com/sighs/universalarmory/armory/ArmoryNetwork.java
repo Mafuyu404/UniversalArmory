@@ -20,6 +20,10 @@ public final class ArmoryNetwork {
         bridge = Objects.requireNonNull(implementation);
     }
 
+    public static void portable(ServerPlayer recipient, CompoundTag message) {
+        network().portable(recipient, message);
+    }
+
     public static void open(ServerPlayer player, BlockPos pos) {
         network().open(player, pos);
     }

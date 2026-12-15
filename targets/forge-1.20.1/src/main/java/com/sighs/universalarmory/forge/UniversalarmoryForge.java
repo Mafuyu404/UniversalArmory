@@ -21,6 +21,11 @@ public final class UniversalarmoryForge implements ArmoryPlatform {
         ArmoryServices.install(this);
         ArmoryNetwork.install(new com.sighs.universalarmory.spi.ArmoryNetworkBridge() {
             @Override
+            public void portable(net.minecraft.server.level.ServerPlayer player, net.minecraft.nbt.CompoundTag message) {
+                ForgeArmoryNetwork.portable(player, message);
+            }
+
+            @Override
             public void open(net.minecraft.server.level.ServerPlayer player, net.minecraft.core.BlockPos pos) {
                 ForgeArmoryNetwork.open(player, pos);
             }
@@ -39,6 +44,7 @@ public final class UniversalarmoryForge implements ArmoryPlatform {
         ForgeArmoryRegistries.register(bus);
         bus.addListener(this::commonSetup);
         bus.addListener(ForgeArmoryConfig::onLoad);
+        ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, PortableThemes.SPEC);
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, ForgeArmoryConfig.SPEC);
     }
 

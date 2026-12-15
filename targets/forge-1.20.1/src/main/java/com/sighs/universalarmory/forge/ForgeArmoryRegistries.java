@@ -38,11 +38,14 @@ final class ForgeArmoryRegistries {
             () -> new BlockItem(EXAMPLE_BLOCK.get(), new Item.Properties()));
     private static final RegistryObject<Item> EXAMPLE_ITEM = ITEMS.register("example_item",
             () -> new Item(new Item.Properties().food(new FoodProperties.Builder().alwaysEat().nutrition(1).saturationMod(2f).build())));
+    static final RegistryObject<Item> PORTABLE = ITEMS.register("portable_armament",
+            com.sighs.universalarmory.portable.PortableItem::new);
     private static final RegistryObject<CreativeModeTab> TAB = TABS.register("example_tab", () -> CreativeModeTab.builder()
             .withTabsBefore(CreativeModeTabs.COMBAT).icon(() -> ARMORY_ITEM.get().getDefaultInstance())
             .title(Component.translatable("itemGroup.universalarmory"))
             .displayItems((parameters, output) -> {
                 output.accept(ARMORY_ITEM.get());
+                output.accept(PORTABLE.get());
                 output.accept(EXAMPLE_ITEM.get());
             }).build());
 

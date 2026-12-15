@@ -48,6 +48,9 @@ legacyForge {
             programArguments.addAll '--mod', project.mod_id, '--all', '--output', file('src/generated/resources').absolutePath, '--existing', file('src/main/resources').absolutePath, '--existing', file('../../common/src/main/resources').absolutePath
         }
         configureEach {
+            if (providers.gradleProperty('armory.isolatedRun').isPresent()) {
+                gameDirectory = layout.buildDirectory.dir("portable-run/${name}")
+            }
             systemProperty 'forge.logging.markers', 'REGISTRIES'
             logLevel = org.slf4j.event.Level.DEBUG
         }
@@ -85,7 +88,12 @@ dependencies {
 ext.armoryLocalLibraries = file('libs')
 apply from: file('../../gradle/target-conventions/local-dependencies.gradle')
 
+dependencies {
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+}
+
 mixin {
+    add sourceSets.main, "${mod_id}.refmap.json"
     config "${mod_id}.mixins.json"
 }
 
