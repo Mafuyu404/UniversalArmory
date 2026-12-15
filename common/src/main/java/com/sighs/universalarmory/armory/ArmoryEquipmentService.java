@@ -8,6 +8,7 @@ import com.tacz.guns.api.item.IAttachment;
 import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.api.item.attachment.AttachmentType;
 import com.tacz.guns.api.item.builder.AmmoItemBuilder;
+import com.tacz.guns.api.item.builder.AttachmentItemBuilder;
 import com.tacz.guns.crafting.GunSmithTableRecipe;
 import com.tacz.guns.resource.pojo.data.gun.GunData;
 import com.tacz.guns.util.AttachmentDataUtils;
@@ -20,6 +21,7 @@ import net.minecraft.world.item.crafting.RecipeType;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -48,9 +50,7 @@ public final class ArmoryEquipmentService {
             transaction.consume(ingredients(recipe, batches));
             String code = operation.getString("Code");
             if (!code.isBlank()) {
-                List<ArmoryTransaction.Requirement> requirements = new ArrayList<>();
-                configure(result, decode(code), transaction, requirements, count.longValueExact());
-                transaction.consume(requirements);
+                configure(result, decode(code), transaction, count.longValueExact(), new HashMap<>());
             }
         } else {
             result = transaction.storage().withdraw(entryId, 1);
@@ -65,20 +65,7 @@ public final class ArmoryEquipmentService {
                     throw new IllegalArgumentException("该枪械已锁定配件改装");
                 }
                 switch (action) {
-                    case "install" -> {
-                        ResourceLocation id = parseId(operation.getString("Attachment"));
-                        ItemStack attachment = transaction.find(stack -> {
-                            IAttachment item = IAttachment.getIAttachmentOrNull(stack);
-                            return item != null && id.equals(item.getAttachmentId(stack));
-                        });
-                        if (attachment.isEmpty()) {
-                            throw new IllegalArgumentException("库存和背包中没有该配件");
-                        }
-                        List<ArmoryTransaction.Requirement> requirements = new ArrayList<>();
-                        replaceAttachment(result, attachment, IAttachment.getIAttachmentOrNull(attachment).getType(attachment),
-                                transaction, requirements, 1);
-                        transaction.consume(requirements);
-                    }
+                    case "install" -> installAttachment(result, transaction, operation, entryId);
                     case "uninstall" -> {
                         AttachmentType type = AttachmentType.valueOf(operation.getString("Slot"));
                         if (type == AttachmentType.NONE) {
@@ -88,14 +75,14 @@ public final class ArmoryEquipmentService {
                         if (removed.isEmpty()) {
                             throw new IllegalArgumentException("该槽位没有可拆卸配件");
                         }
+                        ResourceLocation removedId = attachmentId(removed);
                         gun.unloadAttachment(result, type);
-                        transaction.storage().deposit(removed);
+                        if (removedId != null) {
+                            ArmoryAttachmentPool.ensureUnlock(transaction.storage(),
+                                    transaction.inventorySnapshot(), String.valueOf(removedId), 1);
+                        }
                     }
-                    case "apply-code" -> {
-                        List<ArmoryTransaction.Requirement> requirements = new ArrayList<>();
-                        configure(result, decode(operation.getString("Code")), transaction, requirements, 1);
-                        transaction.consume(requirements);
-                    }
+                    case "apply-code" -> configure(result, decode(operation.getString("Code")), transaction, 1, new HashMap<>());
                     default -> throw new IllegalArgumentException("未知的军备操作");
                 }
                 returnExcessAmmo(result, transaction, 1);
@@ -155,7 +142,7 @@ public final class ArmoryEquipmentService {
     }
 
     private static void configure(ItemStack actual, ItemStack desired, ArmoryTransaction transaction,
-                                  List<ArmoryTransaction.Requirement> requirements, long copies) {
+                                  long copies, Map<String, Long> reserved) {
         IGun gun = IGun.getIGunOrNull(actual);
         IGun target = IGun.getIGunOrNull(desired);
         if (gun == null || target == null || !Objects.equals(gun.getGunId(actual), target.getGunId(desired))) {
@@ -173,7 +160,38 @@ public final class ArmoryEquipmentService {
             if (Objects.equals(attachmentId(old), attachmentId(replacement))) {
                 continue;
             }
-            replaceAttachment(actual, replacement, type, transaction, requirements, copies);
+            if (!old.isEmpty()) {
+                gun.unloadAttachment(actual, type);
+                returnToPool(old, transaction, copies);
+            }
+            if (replacement.isEmpty()) {
+                continue;
+            }
+            ResourceLocation id = attachmentId(replacement);
+            if (id == null) {
+                throw new IllegalArgumentException("改枪码包含无法解析的配件");
+            }
+            if (!gun.allowAttachmentType(actual, type) || !gun.allowAttachment(actual, replacement)) {
+                throw new IllegalArgumentException("配件与枪械不兼容：" + id);
+            }
+            String key = String.valueOf(id);
+            long used = reserved.getOrDefault(key, 0L);
+            long available = ArmoryAttachmentPool.idle(transaction.storage(),
+                    transaction.inventorySnapshot(), key) - used;
+            if (available < copies) {
+                throw new IllegalArgumentException("配件 " + id + " 没有足够的闲置份数，请先解锁或制造新份");
+            }
+            long poolIdle = ArmoryAttachmentPool.poolIdle(transaction.storage(),
+                    transaction.inventorySnapshot(), key) - used;
+            long looseNeeded = Math.max(0, copies - poolIdle);
+            if (looseNeeded > 0) {
+                if (!transaction.consumeLooseAttachment(key, Math.toIntExact(looseNeeded))) {
+                    throw new IllegalArgumentException("配件 " + id + " 的闲置份数不足");
+                }
+                transaction.storage().addUnlock(key, BigInteger.valueOf(looseNeeded));
+            }
+            reserved.merge(key, copies, Long::sum);
+            gun.installAttachment(actual, replacement);
         }
         ResourceLocation display = target.getGunDisplayId(desired);
         if (display != null) {
@@ -183,21 +201,197 @@ public final class ArmoryEquipmentService {
         returnExcessAmmo(actual, transaction, copies);
     }
 
-    private static void replaceAttachment(ItemStack actual, ItemStack replacement, AttachmentType type,
-                                          ArmoryTransaction transaction, List<ArmoryTransaction.Requirement> requirements, long copies) {
-        IGun gun = Objects.requireNonNull(IGun.getIGunOrNull(actual));
-        ItemStack previous = gun.getAttachment(actual, type).copy();
-        if (replacement.isEmpty()) {
-            gun.unloadAttachment(actual, type);
-        } else {
-            if (!gun.allowAttachmentType(actual, type) || !gun.allowAttachment(actual, replacement)) {
-                throw new IllegalArgumentException("配件与枪械不兼容：" + attachmentId(replacement));
-            }
-            requirements.add(new ArmoryTransaction.Requirement(stack -> ItemStack.isSameItemSameTags(stack, replacement), copies));
-            gun.installAttachment(actual, replacement);
+    private static void installAttachment(ItemStack target, ArmoryTransaction transaction, CompoundTag operation,
+                                          String targetEntryId) {
+        ResourceLocation id = parseId(operation.getString("Attachment"));
+        ItemStack replacement = AttachmentItemBuilder.create().setId(id).build();
+        IAttachment attachment = IAttachment.getIAttachmentOrNull(replacement);
+        IGun gun = Objects.requireNonNull(IGun.getIGunOrNull(target));
+        if (attachment == null || replacement.isEmpty()) {
+            throw new IllegalArgumentException("无法解析目标配件");
         }
+        AttachmentType type = attachment.getType(replacement);
+        if (gun.hasAttachmentLock(target)) {
+            throw new IllegalArgumentException("该枪械已锁定配件改装");
+        }
+        if (!gun.allowAttachmentType(target, type) || !gun.allowAttachment(target, replacement)) {
+            throw new IllegalArgumentException("配件与枪械不兼容：" + id);
+        }
+        ItemStack current = gun.getAttachment(target, type);
+        if (Objects.equals(attachmentId(current), id)) {
+            throw new IllegalArgumentException("该槽位已经安装此配件");
+        }
+        String recipe = operation.getString("Recipe");
+        String source = operation.getString("Source");
+        if (!recipe.isBlank()) {
+            craftAndInstall(target, replacement, type, id, transaction, recipe);
+        } else if (!source.isBlank() && !"auto".equals(source)) {
+            installFromSource(target, replacement, type, id, transaction, source, targetEntryId);
+        } else {
+            autoInstall(target, replacement, type, id, transaction);
+        }
+    }
+
+    private static void autoInstall(ItemStack target, ItemStack replacement, AttachmentType type,
+                                    ResourceLocation id, ArmoryTransaction transaction) {
+        String key = String.valueOf(id);
+        long poolIdle = ArmoryAttachmentPool.poolIdle(transaction.storage(),
+                transaction.inventorySnapshot(), key);
+        if (poolIdle > 0) {
+            installUnlocked(target, replacement, type, transaction, 1);
+            return;
+        }
+        if (transaction.consumeLooseAttachment(key, 1)) {
+            transaction.storage().addUnlock(key, BigInteger.ONE);
+            installUnlocked(target, replacement, type, transaction, 1);
+            return;
+        }
+        throw new IllegalArgumentException("该配件没有闲置份数，请选择占用来源或制造新份");
+    }
+
+    private static void craftAndInstall(ItemStack target, ItemStack replacement, AttachmentType type,
+                                        ResourceLocation id, ArmoryTransaction transaction, String recipeId) {
+        String key = String.valueOf(id);
+        if (ArmoryAttachmentPool.idle(transaction.storage(), transaction.inventorySnapshot(), key) > 0) {
+            throw new IllegalArgumentException("该配件已有可用份数，无需制造");
+        }
+        Recipe<?> recipe = recipe(transaction.player(), recipeId);
+        ItemStack output = recipe.getResultItem(transaction.player().serverLevel().registryAccess());
+        if (output.isEmpty() || ArmoryItemIdentity.kind(output) != ArmoryItemIdentity.Kind.ATTACHMENT
+                || !Objects.equals(ArmoryItemIdentity.resourceId(output), id)) {
+            throw new IllegalArgumentException("该配方不是目标配件");
+        }
+        List<ArmoryTransaction.Requirement> ingredients = ingredients(recipe, 1);
+        if (!transaction.canConsume(ingredients)) {
+            throw new IllegalArgumentException("材料不足，无法制造新份");
+        }
+        transaction.consume(ingredients);
+        transaction.storage().addUnlock(key, BigInteger.ONE);
+        installUnlocked(target, replacement, type, transaction, 1);
+    }
+
+    private static void installFromSource(ItemStack target, ItemStack replacement, AttachmentType type,
+                                          ResourceLocation id, ArmoryTransaction transaction,
+                                          String source, String targetEntryId) {
+        String key = String.valueOf(id);
+        if (source.startsWith("armory:")) {
+            String sourceId = source.substring("armory:".length());
+            if (sourceId.isBlank() || sourceId.equals(targetEntryId)) {
+                throw new IllegalArgumentException("不能从目标枪械自身转移配件");
+            }
+            ItemStack sourceStack = transaction.storage().prototype(sourceId);
+            if (sourceStack.isEmpty()) {
+                throw new IllegalArgumentException("来源枪械已不存在，请刷新");
+            }
+            if (ArmoryItemIdentity.kind(sourceStack) == ArmoryItemIdentity.Kind.GUN) {
+                if (transaction.storage().quantity(sourceId).compareTo(BigInteger.ONE) > 0) {
+                    throw new IllegalArgumentException("来源枪械为堆叠状态，请先拆分为单件");
+                }
+                ArmoryAttachmentPool.Installed installed = ArmoryAttachmentPool.installed(sourceStack, key);
+                if (installed == null) {
+                    throw new IllegalArgumentException("来源枪械不再安装该配件");
+                }
+                IGun sourceGun = Objects.requireNonNull(IGun.getIGunOrNull(sourceStack));
+                sourceGun.unloadAttachment(sourceStack, installed.type());
+                transaction.storage().replacePrototype(sourceId, sourceStack);
+                installUnlocked(target, replacement, type, transaction, 1);
+                return;
+            }
+            if (ArmoryItemIdentity.kind(sourceStack) == ArmoryItemIdentity.Kind.ATTACHMENT
+                    && key.equals(String.valueOf(ArmoryItemIdentity.resourceId(sourceStack)))
+                    && transaction.storage().consume(sourceId, BigInteger.ONE)) {
+                transaction.storage().addUnlock(key, BigInteger.ONE);
+                installUnlocked(target, replacement, type, transaction, 1);
+                return;
+            }
+            throw new IllegalArgumentException("来源已变化，请刷新");
+        }
+        if (source.startsWith("armory-item:")) {
+            String sourceId = source.substring("armory-item:".length());
+            ItemStack sourceStack = transaction.storage().prototype(sourceId);
+            if (!sourceStack.isEmpty() && ArmoryItemIdentity.kind(sourceStack) == ArmoryItemIdentity.Kind.ATTACHMENT
+                    && key.equals(String.valueOf(ArmoryItemIdentity.resourceId(sourceStack)))
+                    && transaction.storage().consume(sourceId, BigInteger.ONE)) {
+                transaction.storage().addUnlock(key, BigInteger.ONE);
+                installUnlocked(target, replacement, type, transaction, 1);
+                return;
+            }
+            throw new IllegalArgumentException("军械库散件来源已变化，请刷新");
+        }
+        if (source.startsWith("player:")) {
+            int slot = parseSlot(source.substring("player:".length()));
+            ItemStack sourceStack = transaction.inventory(slot);
+            if (sourceStack.isEmpty()) {
+                throw new IllegalArgumentException("背包来源已变化，请刷新");
+            }
+            if (ArmoryItemIdentity.kind(sourceStack) == ArmoryItemIdentity.Kind.GUN) {
+                if (sourceStack.getCount() > 1) {
+                    throw new IllegalArgumentException("来源枪械为堆叠状态，请先拆分为单件");
+                }
+                ArmoryAttachmentPool.Installed installed = ArmoryAttachmentPool.installed(sourceStack, key);
+                if (installed == null) {
+                    throw new IllegalArgumentException("来源枪械不再安装该配件");
+                }
+                IGun sourceGun = Objects.requireNonNull(IGun.getIGunOrNull(sourceStack));
+                sourceGun.unloadAttachment(sourceStack, installed.type());
+                transaction.setInventory(slot, sourceStack);
+                installUnlocked(target, replacement, type, transaction, 1);
+                return;
+            }
+            if (ArmoryItemIdentity.kind(sourceStack) == ArmoryItemIdentity.Kind.ATTACHMENT
+                    && key.equals(String.valueOf(ArmoryItemIdentity.resourceId(sourceStack)))) {
+                sourceStack.shrink(1);
+                transaction.setInventory(slot, sourceStack);
+                transaction.storage().addUnlock(key, BigInteger.ONE);
+                installUnlocked(target, replacement, type, transaction, 1);
+                return;
+            }
+            throw new IllegalArgumentException("背包来源已变化，请刷新");
+        }
+        if (source.startsWith("player-item:")) {
+            int slot = parseSlot(source.substring("player-item:".length()));
+            ItemStack sourceStack = transaction.inventory(slot);
+            if (!sourceStack.isEmpty() && ArmoryItemIdentity.kind(sourceStack) == ArmoryItemIdentity.Kind.ATTACHMENT
+                    && key.equals(String.valueOf(ArmoryItemIdentity.resourceId(sourceStack)))) {
+                sourceStack.shrink(1);
+                transaction.setInventory(slot, sourceStack);
+                transaction.storage().addUnlock(key, BigInteger.ONE);
+                installUnlocked(target, replacement, type, transaction, 1);
+                return;
+            }
+            throw new IllegalArgumentException("背包散件来源已变化，请刷新");
+        }
+        throw new IllegalArgumentException("未知的配件来源");
+    }
+
+    private static void installUnlocked(ItemStack target, ItemStack replacement, AttachmentType type,
+                                        ArmoryTransaction transaction, long copies) {
+        IGun gun = Objects.requireNonNull(IGun.getIGunOrNull(target));
+        ItemStack previous = gun.getAttachment(target, type).copy();
+        gun.unloadAttachment(target, type);
         if (!previous.isEmpty()) {
-            transaction.storage().deposit(previous, BigInteger.valueOf(copies));
+            returnToPool(previous, transaction, copies);
+        }
+        gun.installAttachment(target, replacement);
+    }
+
+    private static void returnToPool(ItemStack attachment, ArmoryTransaction transaction, long copies) {
+        ResourceLocation id = attachmentId(attachment);
+        if (id != null) {
+            ArmoryAttachmentPool.ensureUnlock(transaction.storage(),
+                    transaction.inventorySnapshot(), String.valueOf(id), copies);
+        }
+    }
+
+    private static int parseSlot(String text) {
+        try {
+            int slot = Integer.parseInt(text);
+            if (slot < 0) {
+                throw new NumberFormatException();
+            }
+            return slot;
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException("无效的背包来源");
         }
     }
 

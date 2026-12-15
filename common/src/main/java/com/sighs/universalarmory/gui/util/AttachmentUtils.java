@@ -1,6 +1,7 @@
 package com.sighs.universalarmory.gui.util;
 
 import com.tacz.guns.api.item.IGun;
+import com.sighs.universalarmory.util.PlainText;
 import com.tacz.guns.api.item.IAttachment;
 import com.tacz.guns.api.item.attachment.AttachmentType;
 import com.tacz.guns.api.item.nbt.GunItemDataAccessor;
@@ -610,7 +611,7 @@ public final class AttachmentUtils {
 
         // 基本信息
         data.put("registryName", getItemRegistryName(gunStack));
-        data.put("displayName", gunStack.getHoverName().getString());
+        data.put("displayName", PlainText.strip(gunStack.getHoverName().getString()));
         data.put("gunId", Objects.toString(gun.getGunId(gunStack), ""));
         data.put("fireMode", Objects.toString(gun.getFireMode(gunStack), ""));
         data.put("ammoCount", gun.getCurrentAmmoCount(gunStack));
@@ -659,7 +660,7 @@ public final class AttachmentUtils {
             Map<String, Object> info = new LinkedHashMap<>();
             info.put("type", entry.getKey().name());
             info.put("registryName", getItemRegistryName(entry.getValue()));
-            info.put("displayName", entry.getValue().getHoverName().getString());
+            info.put("displayName", PlainText.strip(entry.getValue().getHoverName().getString()));
             currentAttachments.put(entry.getKey().name().toLowerCase(), info);
         }
         result.put("current", currentAttachments);
@@ -671,7 +672,7 @@ public final class AttachmentUtils {
             List<Map<String, Object>> attachmentList = entry.getValue().stream().map(stack -> {
                 Map<String, Object> info = new LinkedHashMap<>();
                 info.put("registryName", getItemRegistryName(stack));
-                info.put("displayName", stack.getHoverName().getString());
+                info.put("displayName", PlainText.strip(stack.getHoverName().getString()));
                 info.put("count", stack.getCount());
                 return info;
             }).collect(Collectors.toList());

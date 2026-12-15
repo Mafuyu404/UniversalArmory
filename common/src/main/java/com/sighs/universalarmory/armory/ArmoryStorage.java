@@ -11,9 +11,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.Iterator;
 
 public final class ArmoryStorage {
     private final Map<String, StoredItem> entries = new LinkedHashMap<>();
+    private final Map<String, BigInteger> attachmentUnlocks = new LinkedHashMap<>();
     private final Runnable changed;
 
     public ArmoryStorage(Runnable changed) {
@@ -30,6 +32,10 @@ public final class ArmoryStorage {
     public String deposit(ItemStack prototype, BigInteger amount) {
         if (prototype.isEmpty() || amount.signum() <= 0) {
             throw new IllegalArgumentException("A stored item must have a positive quantity");
+        }
+        if (ArmoryItemIdentity.kind(prototype) == ArmoryItemIdentity.Kind.ATTACHMENT) {
+            addUnlock(String.valueOf(ArmoryItemIdentity.resourceId(prototype)), amount);
+            return "";
         }
         for (StoredItem entry : entries.values()) {
             if (ItemStack.isSameItemSameTags(entry.prototype, prototype)) {
@@ -67,7 +73,49 @@ public final class ArmoryStorage {
     }
 
     public int size() {
-        return entries.size();
+        return entries.size() + attachmentUnlocks.size();
+    }
+
+    public Map<String, BigInteger> attachmentUnlocks() {
+        return Map.copyOf(attachmentUnlocks);
+    }
+
+    public BigInteger unlockCount(String id) {
+        return attachmentUnlocks.getOrDefault(id, BigInteger.ZERO);
+    }
+
+    public void addUnlock(String id, BigInteger amount) {
+        if (id == null || id.isBlank() || amount == null || amount.signum() <= 0) {
+            return;
+        }
+        attachmentUnlocks.merge(id, amount, BigInteger::add);
+        changed.run();
+    }
+
+    public boolean consumeUnlock(String id, BigInteger amount) {
+        BigInteger current = attachmentUnlocks.get(id);
+        if (current == null || amount.signum() <= 0 || current.compareTo(amount) < 0) {
+            return false;
+        }
+        BigInteger remaining = current.subtract(amount);
+        if (remaining.signum() == 0) {
+            attachmentUnlocks.remove(id);
+        } else {
+            attachmentUnlocks.put(id, remaining);
+        }
+        changed.run();
+        return true;
+    }
+
+    public void replacePrototype(String id, ItemStack stack) {
+        StoredItem entry = entries.get(id);
+        if (entry == null || stack.isEmpty()) {
+            throw new IllegalArgumentException("Stored item no longer exists");
+        }
+        ItemStack normalized = stack.copy();
+        normalized.setCount(1);
+        entries.put(id, new StoredItem(id, normalized, entry.quantity));
+        changed.run();
     }
 
     public List<Entry> page(int offset, int limit) {
@@ -120,6 +168,9 @@ public final class ArmoryStorage {
         for (StoredItem entry : entries.values()) {
             result = result.add(entry.quantity);
         }
+        for (BigInteger count : attachmentUnlocks.values()) {
+            result = result.add(count);
+        }
         return result;
     }
 
@@ -132,14 +183,30 @@ public final class ArmoryStorage {
             tag.putString("Quantity", entry.quantity.toString());
             result.add(tag);
         }
+        for (Map.Entry<String, BigInteger> unlock : attachmentUnlocks.entrySet()) {
+            CompoundTag tag = new CompoundTag();
+            tag.putString("Unlock", unlock.getKey());
+            tag.putString("Quantity", unlock.getValue().toString());
+            result.add(tag);
+        }
         return result;
     }
 
     public void load(ListTag serialized) {
         Map<String, StoredItem> loaded = new LinkedHashMap<>();
+        Map<String, BigInteger> unlocks = new LinkedHashMap<>();
         for (Tag value : serialized) {
             if (!(value instanceof CompoundTag tag)) {
                 throw new IllegalArgumentException("Invalid armory inventory entry");
+            }
+            if (tag.contains("Unlock")) {
+                String id = tag.getString("Unlock");
+                BigInteger quantity = new BigInteger(tag.getString("Quantity"));
+                if (id.isBlank() || quantity.signum() <= 0) {
+                    throw new IllegalArgumentException("Invalid attachment unlock entry: " + id);
+                }
+                unlocks.merge(id, quantity, BigInteger::add);
+                continue;
             }
             String id = tag.getString("Id");
             ItemStack stack = ItemStack.of(tag.getCompound("Item"));
@@ -150,8 +217,18 @@ public final class ArmoryStorage {
             stack.setCount(1);
             loaded.put(id, new StoredItem(id, stack, quantity));
         }
+        Iterator<StoredItem> iterator = loaded.values().iterator();
+        while (iterator.hasNext()) {
+            StoredItem entry = iterator.next();
+            if (ArmoryItemIdentity.kind(entry.prototype) == ArmoryItemIdentity.Kind.ATTACHMENT) {
+                unlocks.merge(String.valueOf(ArmoryItemIdentity.resourceId(entry.prototype)), entry.quantity, BigInteger::add);
+                iterator.remove();
+            }
+        }
         entries.clear();
         entries.putAll(loaded);
+        attachmentUnlocks.clear();
+        attachmentUnlocks.putAll(unlocks);
     }
 
     public record Entry(String id, ItemStack prototype, BigInteger quantity) {
@@ -159,7 +236,7 @@ public final class ArmoryStorage {
 
     private static final class StoredItem {
         private final String id;
-        private final ItemStack prototype;
+        private ItemStack prototype;
         private BigInteger quantity;
 
         private StoredItem(String id, ItemStack prototype, BigInteger quantity) {

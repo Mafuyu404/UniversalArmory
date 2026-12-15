@@ -35,6 +35,79 @@ public final class ArmoryTransaction {
         return draft;
     }
 
+    public ServerPlayer player() {
+        return player;
+    }
+
+    public List<ItemStack> inventorySnapshot() {
+        return inventory.stream().map(ItemStack::copy).toList();
+    }
+
+    public ItemStack inventory(int slot) {
+        if (slot < 0 || slot >= inventory.size()) {
+            throw new IllegalArgumentException("Invalid player inventory slot");
+        }
+        return inventory.get(slot).copy();
+    }
+
+    public void setInventory(int slot, ItemStack stack) {
+        if (slot < 0 || slot >= inventory.size()) {
+            throw new IllegalArgumentException("Invalid player inventory slot");
+        }
+        inventory.set(slot, stack.copy());
+    }
+
+    public boolean consumeLooseAttachment(String attachmentId, int count) {
+        if (count <= 0) {
+            return false;
+        }
+        for (ArmoryStorage.Entry entry : draft.entries()) {
+            ItemStack prototype = entry.prototype();
+            if (ArmoryItemIdentity.kind(prototype) == ArmoryItemIdentity.Kind.ATTACHMENT
+                    && attachmentId.equals(String.valueOf(ArmoryItemIdentity.resourceId(prototype)))
+                    && entry.quantity().compareTo(BigInteger.valueOf(count)) >= 0) {
+                return draft.consume(entry.id(), BigInteger.valueOf(count));
+            }
+        }
+        for (int slot = 0; slot < inventory.size(); slot++) {
+            ItemStack stack = inventory.get(slot);
+            if (stack.isEmpty() || ArmoryItemIdentity.kind(stack) != ArmoryItemIdentity.Kind.ATTACHMENT
+                    || !attachmentId.equals(String.valueOf(ArmoryItemIdentity.resourceId(stack)))
+                    || stack.getCount() < count) {
+                continue;
+            }
+            inventory.get(slot).shrink(count);
+            return true;
+        }
+        return false;
+    }
+
+    public boolean canConsume(List<Requirement> requirements) {
+        List<Supply> supplies = new ArrayList<>();
+        for (ArmoryStorage.Entry entry : draft.entries()) {
+            supplies.add(new Supply(entry.prototype(), entry.quantity(), entry.id(), -1));
+        }
+        for (int slot = 0; slot < inventory.size(); slot++) {
+            ItemStack stack = inventory.get(slot);
+            if (!stack.isEmpty()) {
+                supplies.add(new Supply(stack, BigInteger.valueOf(stack.getCount()), "", slot));
+            }
+        }
+        long[] required = requirements.stream().mapToLong(Requirement::count).toArray();
+        boolean[][] matches = new boolean[supplies.size()][requirements.size()];
+        for (int source = 0; source < supplies.size(); source++) {
+            for (int demand = 0; demand < requirements.size(); demand++) {
+                matches[source][demand] = requirements.get(demand).matches.test(supplies.get(source).stack);
+            }
+        }
+        try {
+            MaterialAllocator.allocate(supplies.stream().map(Supply::quantity).toList(), required, matches);
+            return true;
+        } catch (IllegalArgumentException exception) {
+            return false;
+        }
+    }
+
     public ItemStack find(Predicate<ItemStack> matches) {
         for (ArmoryStorage.Entry entry : draft.entries()) {
             if (matches.test(entry.prototype())) {

@@ -1,6 +1,7 @@
 package com.sighs.universalarmory.gui;
 
 import com.sighs.universalarmory.gui.util.AttachmentUtils;
+import com.sighs.universalarmory.util.PlainText;
 import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.api.item.attachment.AttachmentType;
 import net.minecraft.resources.ResourceLocation;
@@ -153,7 +154,7 @@ public class GunEntry {
      */
     @NotNull
     public String getDisplayName() {
-        return gunStack.getHoverName().getString();
+        return PlainText.strip(gunStack.getHoverName().getString());
     }
 
     // ============================================================

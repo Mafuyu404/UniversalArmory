@@ -83,6 +83,10 @@ public final class ArmoryTransfers {
         if (requested <= 0) {
             throw new IllegalArgumentException("Invalid withdrawal request");
         }
+        ItemStack prototype = armory.storage().prototype(entryId);
+        if (!prototype.isEmpty() && ArmoryItemIdentity.kind(prototype) == ArmoryItemIdentity.Kind.ATTACHMENT) {
+            throw new IllegalArgumentException("配件以解锁池管理，不能取为散件");
+        }
         ItemStack taken = armory.storage().withdraw(entryId, requested);
         if (taken.isEmpty()) {
             return;

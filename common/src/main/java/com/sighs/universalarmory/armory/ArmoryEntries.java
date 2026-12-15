@@ -37,6 +37,34 @@ public final class ArmoryEntries {
         return List.copyOf(grouped.values());
     }
 
+    public static List<ArmoryEntry> inventoryWithAttachments(ArmoryStorage storage) {
+        Map<String, ArmoryEntry> grouped = new LinkedHashMap<>();
+        for (ArmoryEntry entry : inventory(storage.entries())) {
+            grouped.put(entry.key(), entry);
+        }
+        for (Map.Entry<String, BigInteger> unlock : storage.attachmentUnlocks().entrySet()) {
+            net.minecraft.resources.ResourceLocation id = net.minecraft.resources.ResourceLocation.tryParse(unlock.getKey());
+            if (id == null) {
+                continue;
+            }
+            ItemStack stack = AttachmentItemBuilder.create().setId(id).setCount(1).build();
+            if (stack.isEmpty()) {
+                continue;
+            }
+            String key = ArmoryItemIdentity.key(stack);
+            ArmoryEntry previous = grouped.get(key);
+            if (previous == null) {
+                grouped.put(key, new ArmoryEntry(key, stack, unlock.getValue(), List.of(),
+                        ArmoryEntry.Origin.INVENTORY, -1));
+            } else {
+                grouped.put(key, new ArmoryEntry(previous.key(), previous.stack(),
+                        previous.quantity().add(unlock.getValue()), previous.inventoryIds(),
+                        previous.origin(), previous.recentOrder()));
+            }
+        }
+        return List.copyOf(grouped.values());
+    }
+
     public static List<ArmoryEntry> catalogue() {
         List<ItemStack> stacks = new ArrayList<>();
         TimelessAPI.getAllCommonGunIndex().forEach(entry -> stacks.add(GunTemplateCodecs.share().createPreviewStack(

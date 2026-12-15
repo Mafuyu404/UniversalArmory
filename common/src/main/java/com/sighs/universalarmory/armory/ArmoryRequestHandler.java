@@ -47,7 +47,7 @@ public final class ArmoryRequestHandler {
             if (operationResult != null) {
                 query.putString("FocusKey", operationResult.key());
             }
-            CompoundTag data = snapshot(armory, page, query);
+            CompoundTag data = snapshot(player, armory, page, query);
             if (notice != null) {
                 data.putString("Notice", notice);
             }
@@ -68,9 +68,9 @@ public final class ArmoryRequestHandler {
         }
     }
 
-    private static CompoundTag snapshot(ArmoryBlockEntity armory, int requestedPage, CompoundTag options) {
+    private static CompoundTag snapshot(ServerPlayer player, ArmoryBlockEntity armory, int requestedPage, CompoundTag options) {
         ArmoryStorage storage = armory.storage();
-        List<ArmoryEntry> inventory = ArmoryEntries.inventory(storage.entries());
+        List<ArmoryEntry> inventory = ArmoryEntries.inventoryWithAttachments(storage);
         int gunCount = 0;
         int ammoCount = 0;
         int attachmentCount = 0;
@@ -156,7 +156,7 @@ public final class ArmoryRequestHandler {
             for (ArmoryEntry entry : inventory) {
                 if (entry.key().equals(focusKey) || ArmoryNetwork.resourceKey(entry).equals(focusKey)) {
                     quantity = quantity.add(entry.quantity());
-                    if (!focused.contains("Id")) {
+                    if (!focused.contains("Id") && !entry.inventoryIds().isEmpty()) {
                         focused.putString("Id", entry.inventoryIds().get(0));
                         focused.put("Item", entry.stack().save(new CompoundTag()));
                     }
@@ -164,6 +164,15 @@ public final class ArmoryRequestHandler {
             }
             focused.putString("Quantity", quantity.toString());
             result.put("Focused", focused);
+            if (focused.contains("Item")) {
+                ItemStack focusedStack = ItemStack.of(focused.getCompound("Item"));
+                if (ArmoryItemIdentity.kind(focusedStack) == ArmoryItemIdentity.Kind.GUN) {
+                    ArmoryTransaction transaction = new ArmoryTransaction(player, armory);
+                    result.put("AttachmentOptions", ArmoryAttachmentPool.serialize(
+                            ArmoryAttachmentPool.options(player, armory::storage, focusedStack,
+                                    focused.getString("Id"), transaction)));
+                }
+            }
         }
         return result;
     }
