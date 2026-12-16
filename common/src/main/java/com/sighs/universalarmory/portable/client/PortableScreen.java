@@ -28,7 +28,7 @@ public final class PortableScreen extends ApricityScreen {
     Page page = Page.KIT, origin = Page.KIT;
     int theme = panelTheme, hud = hudTheme, auto, capture = -1;
     int selected, move = -1, drag = -1, number, candidate = -1;
-    boolean bag, sort, choosing, hudOnChange, hudNearby, hudSpecial;
+    boolean bag, sort, choosing, hudOnChange, hudNearby, hudSpecial, hudGunStatus;
     String filter = "GUN", search = "", focus = "", slot = "", sources = "", hint = "", query = "";
     String question;
     Runnable confirmation;
@@ -107,7 +107,7 @@ public final class PortableScreen extends ApricityScreen {
     }
     void restoreOptions() {
         theme = panelTheme; hud = hudTheme; auto = state.getInt("Auto");
-        hudOnChange = quickHudOnChange; hudNearby = quickHudNearbyOnly; hudSpecial = showSpecialHud;
+        hudOnChange = quickHudOnChange; hudNearby = quickHudNearbyOnly; hudSpecial = showSpecialHud; hudGunStatus = showGunStatusHud;
         for (int i = 0; i < keys.length; i++) keys[i] = KEYS[i].getKey();
     }
     void navigate(Page next) {
@@ -160,7 +160,8 @@ public final class PortableScreen extends ApricityScreen {
             if (pending.equals("settings")) {
                 panelTheme = theme; hudTheme = hud;
                 quickHudOnChange = hudOnChange; quickHudNearbyOnly = hudNearby; showSpecialHud = hudSpecial;
-                saveThemes.save(theme, hud, hudOnChange, hudNearby, hudSpecial);
+                showGunStatusHud = hudGunStatus;
+                saveThemes.save(theme, hud, hudOnChange, hudNearby, hudSpecial, hudGunStatus);
                 for (int i = 1; i < keys.length; i++) KEYS[i].setKey(keys[i]);
                 KeyMapping.resetMapping();
                 mc.options.save();

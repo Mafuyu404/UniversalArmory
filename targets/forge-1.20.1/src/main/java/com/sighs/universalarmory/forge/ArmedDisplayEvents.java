@@ -28,8 +28,9 @@ public final class ArmedDisplayEvents {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void suppress(RenderGuiOverlayEvent.Pre event) {
         if (!PortableClient.active()) return;
-        var id = event.getOverlay().id();
-        if (id.equals(VanillaGuiOverlay.HOTBAR.id()) || id.equals(VanillaGuiOverlay.ITEM_NAME.id())
-                || id.toString().equals("tacz:tac_heat_bar") || id.toString().equals("tacz:tac_gun_hud_overlay") || id.toString().equals("tacz:tac_interact_key_overlay")) event.setCanceled(true);
+        var id = event.getOverlay().id().toString();
+        if (id.equals(VanillaGuiOverlay.HOTBAR.id().toString()) || id.equals(VanillaGuiOverlay.ITEM_NAME.id().toString())
+                || id.equals("tacz:tac_interact_key_overlay")
+                || PortableClient.showGunStatusHud && (id.equals("tacz:tac_heat_bar") || id.equals("tacz:tac_gun_hud_overlay"))) event.setCanceled(true);
     }
 }

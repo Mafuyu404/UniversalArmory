@@ -41,6 +41,7 @@ final class Preferences {
         toggle(parent, "快捷栏出现时机", ui.hudOnChange, "切换时", "常驻", () -> ui.hudOnChange = !ui.hudOnChange);
         toggle(parent, "快捷栏范围", ui.hudNearby, "相邻三格", "全部", () -> ui.hudNearby = !ui.hudNearby);
         toggle(parent, "近战与投掷状态", ui.hudSpecial, "显示", "隐藏", () -> ui.hudSpecial = !ui.hudSpecial);
+        toggle(parent, "本模组枪械状态 HUD", ui.hudGunStatus, "开启", "关闭 · 使用 TaCZ HUD", () -> ui.hudGunStatus = !ui.hudGunStatus);
         d.text(parent, "title", "自动收纳");
         d.text(parent, "tag", "携带时转移真实物品，配件计入解锁池。");
         for (int i = 0; i < 3; i++) {
@@ -61,7 +62,7 @@ final class Preferences {
         d.button(tools, "撤销", ui::restoreOptions);
         d.button(tools, "恢复默认", () -> {
             ui.theme = ui.auto = 0; ui.hud = 1;
-            ui.hudOnChange = true; ui.hudNearby = ui.hudSpecial = false;
+            ui.hudOnChange = true; ui.hudNearby = ui.hudSpecial = false; ui.hudGunStatus = true;
             for (int i = 1; i < KEYS.length; i++) ui.keys[i] = KEYS[i].getDefaultKey();
         });
         if (ui.state.contains("Link")) d.button(tools, "解除连接", () -> ui.ask("解除后暂停收纳，原库引用不可用。", () -> ui.send("unbind")));

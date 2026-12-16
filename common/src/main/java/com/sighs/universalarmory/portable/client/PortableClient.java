@@ -23,9 +23,9 @@ import java.util.function.Predicate;
 public final class PortableClient {
     private static final Minecraft MC = Minecraft.getInstance();
     public static final KeyMapping[] KEYS = {key("mode", 88), key("wheel", 258), key("melee", 70), key("throw", 71), key("interact", 69), key("previous", 81)};
-    public interface ThemeSaver { void save(int panel, int hud, boolean onChange, boolean nearby, boolean special); }
+    public interface ThemeSaver { void save(int panel, int hud, boolean onChange, boolean nearby, boolean special, boolean gunStatus); }
     public static int panelTheme, hudTheme = 1;
-    public static boolean quickHudOnChange = true, quickHudNearbyOnly, showSpecialHud;
+    public static boolean quickHudOnChange = true, quickHudNearbyOnly, showSpecialHud, showGunStatusHud = true;
     public static ThemeSaver saveThemes;
     static CompoundTag view = new CompoundTag();
     static int current, hover = -1;

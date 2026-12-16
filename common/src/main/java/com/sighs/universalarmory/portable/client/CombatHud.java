@@ -20,7 +20,7 @@ final class CombatHud extends KitView {
     private Reading previous;
     private record Reading(String amount, int reserve, int level, String mode, String state, int heat, String texture) {}
 
-    CombatHud(Document doc, Element root, boolean visible) {
+    CombatHud(Document doc, Element root, boolean visible, boolean gunStatus) {
         super(doc, view);
         if (visible) {
             var bar = box(root, hudTheme == 1 ? "row rail" : "column rail");
@@ -35,6 +35,7 @@ final class CombatHud extends KitView {
                 if (ready(slot)) art(cell, stack(slot)); else text(cell, "alert", "—");
             }
         }
+        if (!gunStatus) { status = null; return; }
         var cluster = box(root, "column cluster");
         if (showSpecialHud) {
             var tools = box(cluster, "row tools");
@@ -77,6 +78,7 @@ final class CombatHud extends KitView {
     }
 
     void update() {
+        if (status == null) return;
         var hand = Minecraft.getInstance().player.getMainHandItem();
         var now = read(hand);
         if (now.equals(previous)) return;

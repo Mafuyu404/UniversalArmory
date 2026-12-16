@@ -9,6 +9,7 @@ final class PortableThemes {
     static final ForgeConfigSpec.BooleanValue QUICK_ON_CHANGE = BUILDER.define("portableQuickHudOnChange", true);
     static final ForgeConfigSpec.BooleanValue NEARBY_ONLY = BUILDER.define("portableQuickHudNearbyOnly", false);
     static final ForgeConfigSpec.BooleanValue SHOW_SPECIAL = BUILDER.define("portableShowSpecialHud", false);
+    static final ForgeConfigSpec.BooleanValue SHOW_GUN_STATUS = BUILDER.define("portableShowGunStatusHud", true);
     static final ForgeConfigSpec SPEC = BUILDER.build();
     private PortableThemes() { }
 }

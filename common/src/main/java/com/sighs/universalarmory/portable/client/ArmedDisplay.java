@@ -15,7 +15,7 @@ public final class ArmedDisplay extends KitView {
     private static CompoundTag previous;
     private static int lastTheme, lastHover, width, height, radius;
     private static long generation, until;
-    private static boolean expanded, bar, nearby, special;
+    private static boolean expanded, bar, nearby, special, gunStatus;
     private static Element pointer;
     private static CombatHud combat;
 
@@ -34,10 +34,10 @@ public final class ArmedDisplay extends KitView {
         var size = overlay.getViewportSize();
         if (previous == null || previous.getInt("Current") != current) until = System.nanoTime() + 2_000_000_000L;
         boolean visible = !quickHudOnChange || System.nanoTime() < until;
-        if (visible != bar || nearby != quickHudNearbyOnly || special != showSpecialHud || lastTheme != hudTheme
+        if (visible != bar || nearby != quickHudNearbyOnly || special != showSpecialHud || gunStatus != showGunStatusHud || lastTheme != hudTheme
                 || expanded != wheel() || lastHover != hover || !view.equals(previous)
                 || generation != overlay.getRefreshGeneration() || width != (int)size.width() || height != (int)size.height()) {
-            bar = visible; nearby = quickHudNearbyOnly; special = showSpecialHud;
+            bar = visible; nearby = quickHudNearbyOnly; special = showSpecialHud; gunStatus = showGunStatusHud;
             lastTheme = hudTheme; expanded = wheel(); lastHover = hover; previous = view;
             generation = overlay.getRefreshGeneration(); width = (int)size.width(); height = (int)size.height();
             radius = Math.max(70, Math.min(360, Math.min(width, height) * 42 / 100));
@@ -47,7 +47,7 @@ public final class ArmedDisplay extends KitView {
                 pointer = null; combat = null;
                 root.setAttribute("class", "kit theme" + hudTheme + (expanded ? " shade" : ""));
                 if (expanded) new ArmedDisplay().ring(root);
-                else combat = new CombatHud(overlay, root, bar);
+                else combat = new CombatHud(overlay, root, bar, gunStatus);
             });
         }
         if (combat != null) Document.runWithContext(overlay, combat::update);
