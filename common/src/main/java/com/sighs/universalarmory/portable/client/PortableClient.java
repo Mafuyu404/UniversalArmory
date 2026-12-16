@@ -193,6 +193,10 @@ public final class PortableClient {
     public static void tick() {
         if (owner == null) return;
         if (!active() || !owner.isAlive() || MC.gameMode == null) { reset(); return; }
+        var virtual = com.sighs.universalarmory.portable.ArmedHand.get(owner);
+        if (view.getInt("Slot") < 0 && com.sighs.universalarmory.armory.ArmoryItemIdentity.isSuperbWarfareGun(virtual)) {
+            virtual.inventoryTick(owner.level(), owner, owner.getInventory().selected, true);
+        }
         if (MC.screen != null || !MC.isWindowActive()) {
             cancelWheel();
             held = false;

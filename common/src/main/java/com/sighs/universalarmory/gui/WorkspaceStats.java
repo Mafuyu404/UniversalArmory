@@ -15,7 +15,8 @@ final class WorkspaceStats {
     enum Metric {
         PITCH("垂直后坐力", 5, true), YAW("水平后坐力", 5, true),
         ADS("瞄准时间", 1, true), WEIGHT("重量", 15, true),
-        DAMAGE("伤害", 100, false), CAPACITY("容量", 60, false), RPM("射速", 1200, false);
+        DAMAGE("伤害", 100, false), CAPACITY("容量", 60, false), RPM("射速", 1200, false),
+        SPREAD("散布", 5, true), ZOOM("倍率", 8, false);
 
         final String label;
         final double scale;
@@ -31,7 +32,21 @@ final class WorkspaceStats {
     private final EnumMap<Metric, Double> values = new EnumMap<>(Metric.class);
 
     WorkspaceStats(ItemStack stack, GunData data) {
-        if (data == null) return;
+        if (data == null) {
+            var profile = com.sighs.universalarmory.armory.SbwProfile.read(stack);
+            if (profile.stats().isEmpty()) return;
+            for (Metric metric : Metric.values()) {
+                String key = switch (metric) {
+                    case CAPACITY -> "MAGAZINE";
+                    case PITCH -> "RECOIL_Y";
+                    case YAW -> "RECOIL_X";
+                    case ZOOM -> "DEFAULT_ZOOM";
+                    default -> metric.name();
+                };
+                if (profile.stats().containsKey(key)) values.put(metric, profile.stats().get(key));
+            }
+            return;
+        }
         AttachmentCacheProperty cache = new AttachmentCacheProperty();
         cache.eval(stack, data);
         ParameterizedCachePair<Float, Float> recoil = cache.getCache(RecoilModifier.ID);

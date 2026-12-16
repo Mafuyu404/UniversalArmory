@@ -170,7 +170,8 @@ public final class ArmoryRequestHandler {
             result.put("Focused", focused);
             if (focused.contains("Item")) {
                 ItemStack focusedStack = ItemStack.of(focused.getCompound("Item"));
-                if (ArmoryItemIdentity.kind(focusedStack) == ArmoryItemIdentity.Kind.GUN) {
+                if (ArmoryItemIdentity.kind(focusedStack) == ArmoryItemIdentity.Kind.GUN
+                        && !ArmoryItemIdentity.isSuperbWarfareGun(focusedStack)) {
                     ArmoryTransaction transaction = new ArmoryTransaction(player, armory);
                     result.put("AttachmentOptions", ArmoryAttachmentPool.serialize(
                             ArmoryAttachmentPool.options(player, armory::storage, focusedStack,

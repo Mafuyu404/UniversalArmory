@@ -115,7 +115,7 @@ public final class ArmedDisplay extends KitView {
         var item = stack(i);
         text(center, "value", name(item));
         text(center, "counter", amount(item));
-        if (IGun.getIGunOrNull(item) != null) text(center, "tag", reserve(item));
+        if (isGun(item)) text(center, "tag", reserve(item));
         var line = box(center, "row");
         if (multiple(i / 3)) text(line, "arrows", "←");
         for (int n = i / 3 * 3; n < i / 3 * 3 + 3; n++) if (ready(n)) text(line, n == i ? "value" : "tag", address(n));

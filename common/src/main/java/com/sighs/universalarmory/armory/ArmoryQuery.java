@@ -30,9 +30,11 @@ public final class ArmoryQuery {
             case ID -> Comparator.comparing(entry -> String.valueOf(entry.resourceId()));
             case QUANTITY -> Comparator.comparing(ArmoryEntry::quantity);
             case ATTACHMENTS -> Comparator.comparingInt(ArmoryEntry::attachmentCount);
-            case DAMAGE -> Comparator.comparingDouble(entry -> damage(entry.gunData()));
-            case RPM -> Comparator.comparingInt(entry -> entry.gunData() == null ? 0 : entry.gunData().getRoundsPerMinute());
-            case WEIGHT -> Comparator.comparingDouble(entry -> entry.gunData() == null ? 0 : entry.gunData().getWeight());
+            case DAMAGE, RPM, WEIGHT -> {
+                var values = new java.util.IdentityHashMap<ArmoryEntry, Double>();
+                for (ArmoryEntry entry : selected) values.put(entry, stat(entry, sort));
+                yield Comparator.comparingDouble(values::get);
+            }
             case RECENT -> Comparator.comparingInt(ArmoryEntry::recentOrder);
         };
         if (descending) {
@@ -82,12 +84,12 @@ public final class ArmoryQuery {
                 || filter.maximumQuantity != null && entry.quantity().compareTo(filter.maximumQuantity) > 0) {
             return false;
         }
-        GunData gun = entry.gunData();
-        if (!filter.damage.contains(damage(gun))
-                || !filter.rpm.contains(gun == null ? 0 : gun.getRoundsPerMinute())
-                || !filter.weight.contains(gun == null ? 0 : gun.getWeight())) {
+        if (filter.damage.restricted() && !filter.damage.contains(stat(entry, Sort.DAMAGE))
+                || filter.rpm.restricted() && !filter.rpm.contains(stat(entry, Sort.RPM))
+                || filter.weight.restricted() && !filter.weight.contains(stat(entry, Sort.WEIGHT))) {
             return false;
         }
+        if (filter.search.isBlank()) return true;
         String searchable = (entry.name() + " " + entry.resourceId() + " " + entry.type() + " " + entry.ammoId())
                 .toLowerCase(Locale.ROOT);
         for (String term : filter.search.toLowerCase(Locale.ROOT).strip().split("\\s+")) {
@@ -117,6 +119,16 @@ public final class ArmoryQuery {
             return false;
         }
         return !attachment.isEmpty() && gun.allowAttachment(entry.stack(), attachment);
+    }
+
+    private static double stat(ArmoryEntry entry, Sort sort) {
+        GunData gun = entry.gunData();
+        if (gun == null) return SbwProfile.read(entry.stack()).stats().getOrDefault(sort.name(), 0.0);
+        return switch (sort) {
+            case RPM -> gun.getRoundsPerMinute();
+            case WEIGHT -> gun.getWeight();
+            default -> damage(gun);
+        };
     }
 
     private static double damage(GunData gun) {
@@ -173,6 +185,8 @@ public final class ArmoryQuery {
                 throw new IllegalArgumentException("Invalid filter range");
             }
         }
+
+        boolean restricted() { return minimum != Double.NEGATIVE_INFINITY || maximum != Double.POSITIVE_INFINITY; }
 
         public boolean contains(double value) {
             return value >= minimum && value <= maximum;

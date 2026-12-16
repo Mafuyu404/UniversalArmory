@@ -16,7 +16,9 @@ public final class FavoriteStackCodec {
 
     public static boolean supports(@Nullable ItemStack stack) {
         return AttachmentUtils.isGun(stack) || AttachmentUtils.isAttachment(stack)
-                || stack != null && !stack.isEmpty() && com.tacz.guns.api.item.IAmmo.getIAmmoOrNull(stack) != null;
+                || stack != null && !stack.isEmpty() && (com.tacz.guns.api.item.IAmmo.getIAmmoOrNull(stack) != null
+                || com.sighs.universalarmory.armory.ArmoryItemIdentity.isSuperbWarfareGun(stack)
+                || com.sighs.universalarmory.armory.ArmoryItemIdentity.isSuperbWarfareAmmo(stack));
     }
 
     @NotNull

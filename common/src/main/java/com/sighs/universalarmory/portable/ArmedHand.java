@@ -167,6 +167,9 @@ public final class ArmedHand {
     static void tick(ServerPlayer player) {
         var hand = HANDS.get(player);
         ItemStack now = get(player);
+        if (hand.slot < 0 && com.sighs.universalarmory.armory.ArmoryItemIdentity.isSuperbWarfareGun(now)) {
+            now.inventoryTick(player.level(), player, player.getInventory().selected, true);
+        }
         boolean changed = !ItemStack.matches(hand.last, now);
         if (changed) {
             if (hand.slot == -1) {

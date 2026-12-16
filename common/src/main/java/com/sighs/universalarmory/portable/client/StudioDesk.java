@@ -18,7 +18,7 @@ final class StudioDesk extends Desk {
     }
 
     @Override Element tile(Element parent, ItemStack item, String caption, String count, String style) {
-        boolean weapon = IGun.getIGunOrNull(item) != null;
+        boolean weapon = isGun(item);
         var card = box(parent, style + (weapon ? " weapon column" : " goods row"));
         if (weapon) {
             var entry = gun(item);

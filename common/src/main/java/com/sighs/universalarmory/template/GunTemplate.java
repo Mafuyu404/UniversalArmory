@@ -23,6 +23,20 @@ public final class GunTemplate {
                        @Nullable ResourceLocation displayId,
                        boolean attachmentLocked,
                        @NotNull Map<AttachmentType, ResourceLocation> attachments) {
+        this(templateName, gunId, displayId, attachmentLocked, attachments, null);
+    }
+
+    private final Map<String, Integer> variants;
+
+    static GunTemplate sbw(String name, ResourceLocation gunId, Map<String, Integer> variants) {
+        return new GunTemplate(name, gunId, null, false, Map.of(), Map.copyOf(variants));
+    }
+
+    @Nullable Map<String, Integer> variants() { return variants; }
+
+    GunTemplate(String templateName, ResourceLocation gunId, ResourceLocation displayId,
+                boolean attachmentLocked, Map<AttachmentType, ResourceLocation> attachments, Map<String, Integer> variants) {
+        this.variants = variants;
         this.templateName = normalizeTemplateName(templateName);
         this.gunId = Objects.requireNonNull(gunId, "gunId");
         this.displayId = displayId;

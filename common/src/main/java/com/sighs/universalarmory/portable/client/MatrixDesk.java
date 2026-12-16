@@ -16,7 +16,7 @@ final class MatrixDesk extends Desk {
         content(scroll(root, "matrix" + ui.page, "column stretch frame"));
     }
     @Override Element tile(Element parent, ItemStack item, String caption, String count, String style) {
-        boolean gun = IGun.getIGunOrNull(item) != null;
+        boolean gun = isGun(item);
         var card = box(parent, style + (gun ? " weapon column" : " goods column"));
         var top = box(card, "row cap");
         text(top, "tag stretch", style.startsWith("slot") || !gun ? caption : label(gun(item).type()));

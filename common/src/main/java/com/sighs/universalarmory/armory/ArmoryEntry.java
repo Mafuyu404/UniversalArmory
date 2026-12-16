@@ -41,9 +41,9 @@ public record ArmoryEntry(String key, ItemStack stack, BigInteger quantity,
     public String name() {
         String hover = PlainText.strip(stack.getHoverName().getString());
         if (readable(hover)) {
-            return hover;
+            return sourceLabel() + hover;
         }
-        if (kind() == ArmoryItemIdentity.Kind.GUN) {
+        if (kind() == ArmoryItemIdentity.Kind.GUN && !ArmoryItemIdentity.isSuperbWarfareGun(stack)) {
             String localized = gunIndex() == null ? "" : PlainText.strip(net.minecraft.network.chat.Component
                     .translatable(gunIndex().getPojo().getName()).getString());
             if (readable(localized)) {
@@ -62,7 +62,13 @@ public record ArmoryEntry(String key, ItemStack stack, BigInteger quantity,
         }
         ResourceLocation id = resourceId();
         String path = id == null ? "" : id.getPath().replace('_', ' ').strip();
-        return PlainText.strip(path.isEmpty() ? hover : path);
+        return sourceLabel() + PlainText.strip(path.isEmpty() ? hover : path);
+    }
+
+    private String sourceLabel() {
+        return ArmoryItemIdentity.isSuperbWarfareGun(stack) || ArmoryItemIdentity.isSuperbWarfareAmmo(stack)
+                ? "[SBW] " : kind() == ArmoryItemIdentity.Kind.GUN || kind() == ArmoryItemIdentity.Kind.AMMO
+                || kind() == ArmoryItemIdentity.Kind.ATTACHMENT ? "[TaCZ] " : "";
     }
 
     private static boolean readable(String name) {
@@ -79,6 +85,12 @@ public record ArmoryEntry(String key, ItemStack stack, BigInteger quantity,
     }
 
     public String type() {
+        if (ArmoryItemIdentity.isSuperbWarfareGun(stack)) {
+            return "SBW";
+        }
+        if (ArmoryItemIdentity.isSuperbWarfareAmmo(stack)) {
+            return "SBW";
+        }
         if (kind() == ArmoryItemIdentity.Kind.GUN) {
             return gunIndex() == null ? "" : gunIndex().getPojo().getType();
         }
@@ -90,12 +102,24 @@ public record ArmoryEntry(String key, ItemStack stack, BigInteger quantity,
         if (kind() == ArmoryItemIdentity.Kind.AMMO) {
             return Objects.toString(resourceId(), "");
         }
+        if (ArmoryItemIdentity.isSuperbWarfareGun(stack)) {
+            ItemStack ammo = SbwProfile.read(stack).ammo();
+            return ammo.isEmpty() ? "" : String.valueOf(ArmoryItemIdentity.resourceId(ammo));
+        }
         GunData data = gunData();
         return data == null ? "" : Objects.toString(data.getAmmoId(), "");
     }
 
     public int attachmentCount() {
-        return kind() == ArmoryItemIdentity.Kind.GUN ? AttachmentUtils.getAllAttachmentIds(stack).size() : 0;
+        if (ArmoryItemIdentity.isSuperbWarfareGun(stack)) {
+            try {
+                return (int) SuperbWarfareAttachmentAdapter.slots(stack.copy()).stream().filter(slot -> slot.selected() != 0).count();
+            } catch (IllegalStateException unavailable) {
+                return 0;
+            }
+        }
+        if (kind() == ArmoryItemIdentity.Kind.GUN) return AttachmentUtils.getAllAttachmentIds(stack).size();
+        return 0;
     }
 
     public boolean attachmentLocked() {

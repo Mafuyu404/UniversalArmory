@@ -63,11 +63,18 @@ public final class ArmoryEquipmentService {
             if (!code.isBlank()) {
                 configure(result, decode(code), transaction, count.longValueExact(), new HashMap<>());
             }
+        } else if ((action.equals("reload") || action.equals("apply-code"))
+                && ArmoryItemIdentity.isSuperbWarfareGun(transaction.storage().prototype(entryId))) {
+            result = transaction.storage().withdraw(entryId, 1);
+            if (action.equals("reload")) SbwProfile.refill(result, transaction, portable);
+            else configure(result, decode(operation.getString("Code")), transaction, 1, new HashMap<>());
         } else {
             result = transaction.storage().withdraw(entryId, 1);
             IGun gun = IGun.getIGunOrNull(result);
             if (gun == null) {
-                throw new IllegalArgumentException("库存中的目标枪械已不存在，请刷新");
+                throw new IllegalArgumentException(ArmoryItemIdentity.isSuperbWarfareGun(result)
+                        ? "请在配件管理中选择 SBW 方案，不支持 TaCZ 操作"
+                        : "库存中的目标枪械已不存在，请刷新");
             }
             if (action.equals("reload")) {
                 if (portable) {
@@ -163,6 +170,11 @@ public final class ArmoryEquipmentService {
 
     private static void configure(ItemStack actual, ItemStack desired, ArmoryTransaction transaction,
                                   long copies, Map<String, Long> reserved) {
+        if (ArmoryItemIdentity.isSuperbWarfareGun(actual)) {
+            if (actual.getItem() != desired.getItem()) throw new IllegalArgumentException("SBW 改枪码型号不匹配");
+            SuperbWarfareAttachmentAdapter.configure(actual, SuperbWarfareAttachmentAdapter.configuration(desired), true);
+            return;
+        }
         IGun gun = IGun.getIGunOrNull(actual);
         IGun target = IGun.getIGunOrNull(desired);
         if (gun == null || target == null || !Objects.equals(gun.getGunId(actual), target.getGunId(desired))) {

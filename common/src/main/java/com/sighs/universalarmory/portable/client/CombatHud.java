@@ -53,6 +53,13 @@ final class CombatHud extends KitView {
 
     private Reading read(ItemStack item) {
         var gun = IGun.getIGunOrNull(item);
+        if (gun == null && isGun(item)) {
+            var profile = com.sighs.universalarmory.armory.SbwProfile.read(item);
+            int capacity = profile.stats().getOrDefault("MAGAZINE", 0d).intValue();
+            int count = profile.loaded();
+            return new Reading(capacity > 0 ? Integer.toString(count) : "—", profile.ammo().isEmpty() ? -1 : view.getInt("Ammo"),
+                    capacity > 0 ? Math.min(100, Math.round(100f * count / capacity)) : 0, "SBW", "", -1, "");
+        }
         if (gun == null) return new Reading(amount(item), -1, 0, "", "", -1, "");
         var model = KitView.gun(item).gunData();
         var display = TimelessAPI.getGunDisplay(item).orElse(null);

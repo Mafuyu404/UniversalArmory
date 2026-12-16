@@ -73,6 +73,14 @@ public final class ArmoryEntries {
                 AmmoItemBuilder.create().setId(entry.getKey()).setCount(1).build()));
         TimelessAPI.getAllCommonAttachmentIndex().forEach(entry -> stacks.add(
                 AttachmentItemBuilder.create().setId(entry.getKey()).setCount(1).build()));
+        if (net.minecraftforge.fml.ModList.get().isLoaded("superbwarfare")) {
+            net.minecraftforge.registries.ForgeRegistries.ITEMS.getEntries().forEach(entry -> {
+                ItemStack stack = new ItemStack(entry.getValue());
+                if (ArmoryItemIdentity.isSuperbWarfareGun(stack) || ArmoryItemIdentity.isSuperbWarfareAmmo(stack)) {
+                    stacks.add(stack);
+                }
+            });
+        }
         return remembered(stacks, ArmoryEntry.Origin.CATALOGUE);
     }
 

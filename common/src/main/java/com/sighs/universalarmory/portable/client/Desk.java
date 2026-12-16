@@ -19,7 +19,7 @@ abstract class Desk extends KitView {
     final List<Choice> choices = new ArrayList<>();
     final boolean kit;
     record Choice(ItemStack item, int slot, String id, String count, boolean busy) {
-        boolean gun() { return IGun.getIGunOrNull(item) != null; }
+        boolean gun() { return isGun(item); }
         String source() { return slot >= 0 ? "背包 " + (slot + 1) : busy ? "使用中" : id.isEmpty() ? "解锁池" : "军械库"; }
     }
     Desk(Document document, PortableScreen ui) {
@@ -37,7 +37,7 @@ abstract class Desk extends KitView {
         } else for (Tag entry : data.getList("Entries", Tag.TAG_COMPOUND)) {
             var row = (CompoundTag)entry;
             ItemStack item = ItemStack.of(row.getCompound("Item"));
-            if (!item.isEmpty() && (!kit || IGun.getIGunOrNull(item) != null)) choices.add(new Choice(item, -1,
+            if (!item.isEmpty() && (!kit || isGun(item))) choices.add(new Choice(item, -1,
                     row.getString("Id"), "×" + row.getString("Quantity"), row.getBoolean("Busy")));
         }
     }
@@ -272,7 +272,7 @@ abstract class Desk extends KitView {
         var meta = box(parent, "column info");
         text(meta, "eyebrow", c == null ? "当前装备  /  " + address(ui.selected) : c.source() + (c.gun() ? "" : "  " + c.count()));
         text(meta, "headline cut", name(stack));
-        if (IGun.getIGunOrNull(stack) != null) {
+        if (isGun(stack)) {
             var entry = gun(stack);
             var info = box(meta, "row");
             text(info, "tag", label(entry.type()) + "   /   当前 " + amount(stack) + "   /   " + reserve(stack));

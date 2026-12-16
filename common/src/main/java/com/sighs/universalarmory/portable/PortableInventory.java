@@ -45,11 +45,14 @@ final class PortableInventory {
         }
         view.put("Entries", list);
         var gun = storage.prototype(focus);
-        if (IGun.getIGunOrNull(gun) == null) return;
+        if (ArmoryItemIdentity.kind(gun) != ArmoryItemIdentity.Kind.GUN) return;
         view.putString("Focus", focus);
         view.put("Gun", gun.save(new CompoundTag()));
         view.putBoolean("Busy", storage.busy(focus));
-        view.putInt("Ammo", ArmoryAmmoSource.take(storage, ArmoryAmmoSource.type(gun), Integer.MAX_VALUE, false));
+        ArmoryAmmoSource.describe(view, storage, gun);
+        var type = ArmoryAmmoSource.type(gun);
+        view.putInt("Ammo", type == null ? 0 : view.getCompound("Reserves").getInt(type.toString()));
+        if (IGun.getIGunOrNull(gun) == null) return;
         var options = ArmoryAttachmentPool.serialize(ArmoryAttachmentPool.options(player, () -> storage, gun, focus,
                 new ArmoryTransaction(player, null, storage), false));
         for (Tag value : options) {

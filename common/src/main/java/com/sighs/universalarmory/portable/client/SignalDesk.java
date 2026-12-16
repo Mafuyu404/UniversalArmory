@@ -22,6 +22,17 @@ final class SignalDesk extends Desk {
     private void modules(Element parent, ItemStack stack, boolean compact) {
         var api = IGun.getIGunOrNull(stack);
         var strip = box(parent, compact ? "row stockStrip" : "wrap stockModules");
+        if (api == null) {
+            var workspace = com.sighs.universalarmory.gui.AttachmentWorkspace.of(stack);
+            for (var slot : workspace.slots()) {
+                if (!(slot instanceof com.sighs.universalarmory.gui.AttachmentWorkspace.Variant v)) continue;
+                var cell = box(strip, (compact ? "row stockSocket" : "row stockModule") + (v.selected() == 0 ? "" : " filled"));
+                cell.setAttribute("title", v.label() + " / " + v.name(v.selected()));
+                text(cell, "tag", v.label() + " " + (compact ? v.selected() : v.name(v.selected())));
+            }
+            if (workspace.slots().isEmpty()) text(strip, "tag", workspace.notice());
+            return;
+        }
         int slots = 0;
         for (var type : AttachmentType.values()) {
             if (type == AttachmentType.NONE) continue;
@@ -67,7 +78,7 @@ final class SignalDesk extends Desk {
     }
 
     @Override Element tile(Element parent, ItemStack item, String caption, String count, String style) {
-        boolean weapon = IGun.getIGunOrNull(item) != null;
+        boolean weapon = isGun(item);
         if (!kit && weapon) return stockRow(parent, item, style);
         boolean slot = style.startsWith("slot");
         var row = box(parent, style + (weapon ? " weapon" : " goods") + (slot && weapon ? " column" : " row"));

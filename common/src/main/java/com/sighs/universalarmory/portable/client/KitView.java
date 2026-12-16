@@ -34,7 +34,10 @@ class KitView {
     }
     Element box(Element parent, String style) { return add(parent, "div", style, ""); }
     Element text(Element parent, String style, String content) { return add(parent, "span", style, content); }
-    static String name(ItemStack stack) { return PlainText.strip(stack.getHoverName().getString()); }
+    static boolean isGun(ItemStack stack) { return ArmoryItemIdentity.kind(stack) == ArmoryItemIdentity.Kind.GUN; }
+    static String name(ItemStack stack) {
+        return isGun(stack) ? gun(stack).name() : PlainText.strip(stack.getHoverName().getString());
+    }
     static String address(int i) { return (i / 3 + 1) + "" + (char) ('A' + i % 3); }
     static String label(String type) {
         return switch (type.toLowerCase(Locale.ROOT)) {
@@ -69,6 +72,10 @@ class KitView {
         return type == null || !data.getCompound("Reserves").contains(type.toString()) ? "备弹 —" : "备弹 " + data.getCompound("Reserves").getInt(type.toString());
     }
     static String amount(ItemStack stack) {
+        if (ArmoryItemIdentity.isSuperbWarfareGun(stack)) {
+            var profile = com.sighs.universalarmory.armory.SbwProfile.read(stack);
+            return profile.stats().isEmpty() ? "—" : String.valueOf(profile.loaded());
+        }
         IGun gun = IGun.getIGunOrNull(stack);
         if (gun != null) return String.valueOf(gun.getCurrentAmmoCount(stack) + (gun.hasBulletInBarrel(stack) ? 1 : 0));
         return stack.isDamageableItem() ? "耐久 " + (stack.getMaxDamage() - stack.getDamageValue()) + "/" + stack.getMaxDamage() : "×" + stack.getCount();

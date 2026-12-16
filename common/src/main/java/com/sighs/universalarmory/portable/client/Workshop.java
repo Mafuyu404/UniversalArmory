@@ -28,7 +28,7 @@ final class Workshop {
         original = ItemStack.of(ui.state.getCompound("Gun"));
         gun = IGun.getIGunOrNull(original);
         entry = KitView.gun(original);
-        locked = entry.attachmentLocked() || gun.hasAttachmentLock(original) || ui.state.getBoolean("Busy");
+        locked = entry.attachmentLocked() || ui.state.getBoolean("Busy");
     }
     void model(Element parent) {
         var caption = d.box(parent, "row");
@@ -55,7 +55,16 @@ final class Workshop {
     }
     void tools(Element parent) {
         var tools = d.box(parent, "wrap tools");
-        d.button(tools, "补充", () -> operation("reload", "", "")).setDisabled(locked);
+        d.button(tools, "补充", () -> operation("reload", "", "")).setDisabled(locked || entry.ammoId().isBlank());
+        d.button(tools, "导入配置码", () -> {
+            String code = ui.mc.keyboardHandler.getClipboard().strip();
+            if (code.isBlank() || code.length() > 65536) throw new IllegalArgumentException("剪贴板中的配置码无效");
+            var codec = GunTemplateCodecs.share();
+            var preview = codec.createPreviewStack(codec.importCode(code));
+            if (preview.getItem() != original.getItem() || !entry.resourceId().equals(KitView.gun(preview).resourceId()))
+                throw new IllegalArgumentException("配置码与当前型号不匹配");
+            confirm(preview, "剪贴板配置");
+        }).setDisabled(locked);
         favorite(tools, original, false);
         d.button(tools, "复制配置码", () -> {
             ui.mc.keyboardHandler.setClipboard(GunTemplateCodecs.share().exportCode(original, "portable"));
@@ -72,25 +81,69 @@ final class Workshop {
     void sockets(Element parent) {
         d.text(parent, "title", "配件管理");
         var tabs = d.box(parent, "wrap sockets");
-        for (var type : AttachmentType.values()) {
-            if (type == AttachmentType.NONE || !gun.allowAttachmentType(original, type)) continue;
-            if (ui.slot.isEmpty()) ui.slot = type.name();
-            var installed = gun.getAttachment(original, type);
-            var tab = d.box(tabs, "row socket" + (ui.slot.equals(type.name()) ? " on" : ""));
-            if (!installed.isEmpty() && !"tacz:empty".equals(String.valueOf(gun.getAttachmentId(original, type)))) d.art(tab, installed);
-            d.text(tab, "", label(type.name()));
-            tab.addEventListener("click", e -> ui.act(() -> { ui.slot = type.name(); ui.sources = ui.query = ""; }));
+        workspace = com.sighs.universalarmory.gui.AttachmentWorkspace.of(original);
+        if (workspace.slots().stream().noneMatch(s -> s.id().equals(ui.slot))) {
+            ui.slot = workspace.slots().isEmpty() ? "" : workspace.slots().get(0).id();
+        }
+        for (var socket : workspace.slots()) {
+            var tab = d.box(tabs, "row socket" + (ui.slot.equals(socket.id()) ? " on" : ""));
+            if (socket instanceof com.sighs.universalarmory.gui.AttachmentWorkspace.Physical physical) {
+                var installed = gun.getAttachment(original, physical.type());
+                if (!installed.isEmpty() && !physical.empty()) d.art(tab, installed);
+            }
+            d.text(tab, "", socket.label());
+            tab.addEventListener("click", e -> ui.act(() -> { ui.slot = socket.id(); ui.sources = ui.query = ""; }));
         }
     }
+    private com.sighs.universalarmory.gui.AttachmentWorkspace workspace;
+
+    private void variants(Element list, com.sighs.universalarmory.gui.AttachmentWorkspace.Variant slot) {
+        int matches = 0;
+        for (int value : slot.choices()) {
+            String title = slot.label() + " · " + slot.name(value);
+            if (!(title + slot.id() + value).toLowerCase(Locale.ROOT).contains(ui.query.toLowerCase(Locale.ROOT))) continue;
+            boolean selected = value == slot.selected();
+            var candidate = selected ? original : slot.preview(original, value);
+            if (candidate.isEmpty()) continue;
+            matches++;
+            var row = d.box(list, "row part " + (selected ? "equipped" : locked ? "off" : "free"));
+            d.art(row, candidate);
+            var meta = d.box(row, "column stretch");
+            d.text(meta, "cut", title);
+            d.text(meta, "tag", selected ? "当前配置" : locked ? "锁定" : "点击确认更换");
+            favorite(row, candidate, true);
+            row.addEventListener("mouseenter", e -> Document.runWithContext(d.document, () -> compare(candidate)));
+            row.addEventListener("mouseleave", e -> Document.runWithContext(d.document, () -> compare(original)));
+            if (!locked && !selected) row.addEventListener("click", e -> ui.act(() -> confirm(candidate, title)));
+        }
+        if (matches == 0) d.text(list, "tag", "没有匹配的方案");
+    }
+
+    private void confirm(ItemStack candidate, String title) {
+        String code = GunTemplateCodecs.share().exportCode(candidate, "portable");
+        String focus = ui.focus;
+        ui.ask("应用「" + title + "」到 " + entry.name() + "？", () -> {
+            if (!focus.equals(ui.focus)) throw new IllegalArgumentException("库存已变化，请重新选择");
+            var op = new CompoundTag();
+            op.putString("Code", code);
+            ui.send("apply-code", packet -> { packet.putString("Id", focus); packet.put("Operation", op); });
+        });
+    }
+
     void pool(Element parent) {
-        if (ui.slot.isEmpty()) { d.text(parent, "tag", "没有兼容槽位"); return; }
-        AttachmentType slot = AttachmentType.valueOf(ui.slot);
+        if (ui.slot.isEmpty()) { d.text(parent, "tag", workspace.notice()); return; }
         var tools = d.box(parent, "row");
         var search = d.add(tools, "input", "field stretch", "");
         search.setAttribute("placeholder", "兼容配件 / ID");
         search.setValue(ui.query);
         d.button(tools, "筛选", () -> ui.query = search.getValue().strip());
         var list = d.scroll(parent, "pool" + ui.slot + ui.query, "pool stretch");
+        var selected = workspace.slots().stream().filter(s -> s.id().equals(ui.slot)).findFirst().orElseThrow();
+        if (selected instanceof com.sighs.universalarmory.gui.AttachmentWorkspace.Variant variant) {
+            variants(list, variant);
+            return;
+        }
+        AttachmentType slot = ((com.sighs.universalarmory.gui.AttachmentWorkspace.Physical) selected).type();
         int matches = 0;
         for (Tag value : ui.state.getList("Options", Tag.TAG_COMPOUND)) {
             var option = (CompoundTag)value;

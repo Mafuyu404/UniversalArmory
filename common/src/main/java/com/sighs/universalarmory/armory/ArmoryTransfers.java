@@ -49,8 +49,8 @@ public final class ArmoryTransfers {
         }
         int remaining = requested;
         for (ArmoryStorage.Entry entry : armory.storage().entries()) {
-            com.tacz.guns.api.item.IAmmo ammo = com.tacz.guns.api.item.IAmmo.getIAmmoOrNull(entry.prototype());
-            if (ammo == null || !id.equals(ammo.getAmmoId(entry.prototype()))) {
+            ItemStack ammo = entry.prototype();
+            if (ArmoryItemIdentity.kind(ammo) != ArmoryItemIdentity.Kind.AMMO || !id.equals(ArmoryItemIdentity.resourceId(ammo))) {
                 continue;
             }
             while (remaining > 0 && armory.storage().quantity(entry.id()).signum() > 0) {

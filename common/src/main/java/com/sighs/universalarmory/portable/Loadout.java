@@ -91,7 +91,9 @@ public final class Loadout {
             String id = req.getString("Id");
             ItemStack stack;
             if (!id.isEmpty()) {
-                if (storage == null || storage.busy(id) || IGun.getIGunOrNull(stack = storage.prototype(id)) == null) throw new IllegalArgumentException("库存枪械不可用");
+                if (storage == null || storage.busy(id)) throw new IllegalArgumentException("库存枪械不可用");
+                stack = storage.prototype(id);
+                if (ArmoryItemIdentity.kind(stack) != ArmoryItemIdentity.Kind.GUN) throw new IllegalArgumentException("库存枪械不可用");
                 next.putString("Id", id);
                 next.putString("Link", data.getString("Link"));
             } else {

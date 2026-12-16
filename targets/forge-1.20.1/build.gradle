@@ -77,12 +77,23 @@ repositories {
         }
         filter { includeGroup 'curse.maven' }
     }
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'Kotlin for Forge'
+                url = 'https://thedarkcolour.github.io/KotlinForForge/'
+            }
+        }
+        filter { includeGroup 'thedarkcolour' }
+    }
 }
 
 dependencies {
     compileOnly 'org.jetbrains:annotations:24.0.1'
     modImplementation 'com.sighs:ApricityUI-forge-1.20.1:1.3.1'
-    modImplementation 'curse.maven:tacz-addon-1238419:8204790'
+//    modImplementation 'curse.maven:tacz-addon-1238419:8204790'
+    modImplementation 'curse.maven:superb-warfare-1218165:9019882'
+    modImplementation 'thedarkcolour:kotlinforforge:4.11.0'
 }
 
 ext.armoryLocalLibraries = file('libs')
