@@ -44,6 +44,7 @@ public final class ArmoryItemIdentity {
     }
 
     public static Kind kind(ItemStack stack) {
+        if (SbwPerks.isItem(stack)) return Kind.PERK;
         if (isSuperbWarfareGun(stack)) {
             return Kind.GUN;
         }
@@ -92,6 +93,6 @@ public final class ArmoryItemIdentity {
     }
 
     public enum Kind {
-        GUN, AMMO, ATTACHMENT, OTHER
+        GUN, AMMO, ATTACHMENT, OTHER, PERK
     }
 }

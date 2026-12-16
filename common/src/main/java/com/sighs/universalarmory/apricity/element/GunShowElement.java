@@ -160,6 +160,7 @@ public class GunShowElement extends MinecraftElement {
             stack.setTag(tag);
         }
 
+        if (com.sighs.universalarmory.armory.ArmoryItemIdentity.isSuperbWarfareGun(stack)) return stack;
         IGun gun = IGun.getIGunOrNull(stack);
         if (gun == null) {
             return ItemStack.EMPTY;
@@ -239,7 +240,7 @@ public class GunShowElement extends MinecraftElement {
         IGun gun = IGun.getIGunOrNull(stack);
         ResourceLocation gunId = gun != null ? gun.getGunId(stack) : null;
         ResourceLocation displayId = gun != null ? gun.getGunDisplayId(stack) : null;
-        boolean hasDisplay = !stack.isEmpty() && TimelessAPI.getGunDisplay(stack).isPresent();
+        boolean hasDisplay = gun != null && TimelessAPI.getGunDisplay(stack).isPresent();
         String state = bounds + "|stack=" + ForgeRegistries.ITEMS.getKey(stack.getItem()) + "|gunId=" + gunId
                 + "|displayId=" + displayId + "|hasDisplay=" + hasDisplay + "|cache=" + status;
         if (!state.equals(getRuntimeCache(LOG_STATE_KEY))) {

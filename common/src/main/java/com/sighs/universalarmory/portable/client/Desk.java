@@ -184,8 +184,8 @@ abstract class Desk extends KitView {
             return;
         }
         if (!kit) {
-            String[] ids = {"", "GUN", "AMMO", "ATTACHMENT", "OTHER"};
-            String[] labels = {"全部", "枪械", "弹药", "配件", "其他"};
+            String[] ids = {"", "GUN", "AMMO", "ATTACHMENT", "PERK", "OTHER"};
+            String[] labels = {"全部", "枪械", "弹药", "配件", "模组", "其他"};
             for (int i = 0; i < ids.length; i++) {
                 String id = ids[i];
                 button(line, labels[i], () -> { ui.filter = id; reload(); }, id.equals(ui.filter));

@@ -251,7 +251,7 @@ public final class PortableService {
             int bit = switch (ArmoryItemIdentity.kind(item)) {
                 case AMMO -> 1;
                 case GUN -> 2;
-                case ATTACHMENT -> 4;
+                case ATTACHMENT, PERK -> 4;
                 default -> 0;
             };
             if ((bit & mask) == 0) continue;

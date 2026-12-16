@@ -71,6 +71,18 @@ public final class Loadout {
         ItemStack stack = storage.prototype(id);
         return !stack.isEmpty() && ref.getString("Key").equals(fingerprint(stack)) ? stack : ItemStack.EMPTY;
     }
+    public static void remapCarried(ServerPlayer player, UUID link, String oldId, String newId, ItemStack item) {
+        var inventory = player.getInventory();
+        for (int i = 0; i < inventory.getContainerSize(); i++) {
+            var device = inventory.getItem(i);
+            if (!(device.getItem() instanceof PortableItem)) continue;
+            var saved = PortableData.get(player);
+            var profile = saved.profile(player, device, false);
+            if (profile == null || !link.toString().equals(profile.getString("Link"))) continue;
+            remap(profile, oldId, newId, item);
+            saved.setDirty();
+        }
+    }
     static void remap(CompoundTag data, String oldId, String newId, ItemStack item) {
         for (int i = 0; i < SIZE; i++) {
             var ref = cell(data, i);

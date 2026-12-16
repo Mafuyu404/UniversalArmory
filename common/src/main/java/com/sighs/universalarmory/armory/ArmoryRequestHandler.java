@@ -133,7 +133,11 @@ public final class ArmoryRequestHandler {
         kindCounts.putInt("GUN", sourceGuns);
         kindCounts.putInt("AMMO", sourceAmmo);
         kindCounts.putInt("ATTACHMENT", sourceAttachments);
-        kindCounts.putInt("OTHER", sourceOther);
+        int perkCount = (int) entries.stream().filter(e -> e.kind() == ArmoryItemIdentity.Kind.PERK).count();
+        kindCounts.putInt("PERK", perkCount);
+        kindCounts.putInt("OTHER", sourceOther - perkCount);
+        SbwPerks.counts(result, storage, java.util.stream.IntStream.range(0, player.getInventory().getContainerSize())
+                .mapToObj(player.getInventory()::getItem).toList());
         result.put("KindCounts", kindCounts);
         CompoundTag typeCounts = new CompoundTag();
         sourceTypes.forEach(typeCounts::putInt);

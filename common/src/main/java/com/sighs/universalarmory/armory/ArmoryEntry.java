@@ -66,7 +66,7 @@ public record ArmoryEntry(String key, ItemStack stack, BigInteger quantity,
     }
 
     private String sourceLabel() {
-        return ArmoryItemIdentity.isSuperbWarfareGun(stack) || ArmoryItemIdentity.isSuperbWarfareAmmo(stack)
+        return kind() == ArmoryItemIdentity.Kind.PERK || ArmoryItemIdentity.isSuperbWarfareGun(stack) || ArmoryItemIdentity.isSuperbWarfareAmmo(stack)
                 ? "[SBW] " : kind() == ArmoryItemIdentity.Kind.GUN || kind() == ArmoryItemIdentity.Kind.AMMO
                 || kind() == ArmoryItemIdentity.Kind.ATTACHMENT ? "[TaCZ] " : "";
     }
@@ -85,6 +85,7 @@ public record ArmoryEntry(String key, ItemStack stack, BigInteger quantity,
     }
 
     public String type() {
+        if (kind() == ArmoryItemIdentity.Kind.PERK) return SbwPerks.label(stack);
         if (ArmoryItemIdentity.isSuperbWarfareGun(stack)) {
             return "SBW";
         }
@@ -113,7 +114,10 @@ public record ArmoryEntry(String key, ItemStack stack, BigInteger quantity,
     public int attachmentCount() {
         if (ArmoryItemIdentity.isSuperbWarfareGun(stack)) {
             try {
-                return (int) SuperbWarfareAttachmentAdapter.slots(stack.copy()).stream().filter(slot -> slot.selected() != 0).count();
+                int count = (int) SuperbWarfareAttachmentAdapter.slots(stack.copy()).stream().filter(slot -> slot.selected() != 0).count();
+                if (stack.getTagElement("Perks") == null) return count;
+                try { return count + SbwPerks.read(stack).picks().size(); }
+                catch (IllegalArgumentException unavailable) { return count; }
             } catch (IllegalStateException unavailable) {
                 return 0;
             }

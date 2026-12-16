@@ -723,7 +723,7 @@ public final class ArmoryScreen extends ApricityScreen {
             ItemStack candidate = choice.stack();
             boolean selected = choice.value() == slot.selected();
             Element row = node(list, "div", "ua-attach-row ua-attach-clickable status-5" + (selected ? " installed" : ""), "");
-            preview(node(row, "div", "ua-slot-icon", ""), candidate).setAttribute("class", "ua-slot-icon-item");
+            com.sighs.universalarmory.apricity.element.SbwPartElement.append(document, row, slot, choice.value(), "ua-variant-model");
             Element main = node(row, "div", "ua-attach-main", "");
             node(main, "span", "ua-slot-name", choice.label());
             String state = selected ? "当前方案" : local ? "点击预览" : "点击预装";
@@ -760,12 +760,13 @@ public final class ArmoryScreen extends ApricityScreen {
             int index = i;
             Element control = button(slotTabs, slots.get(i).label(), () -> editSlot(index));
             if (i == attachmentSlot) control.setAttribute("class", "button active");
+            else if (slots.get(i) instanceof AttachmentWorkspace.Leveled) control.setAttribute("class", "button button-normal button-small perk-tab");
         }
         Element panel = node(parent, "div", "ua-attachment-slot", "");
         Element searchRow = node(panel, "div", "ua-attach-search", "");
         Element search = node(searchRow, "input", "form-input", "");
         search.setAttribute("type", "text");
-        search.setAttribute("placeholder", "搜索兼容配件 / ID");
+        search.setAttribute("placeholder", slots.get(attachmentSlot) instanceof AttachmentWorkspace.Leveled ? "搜索兼容模组 / ID" : "搜索兼容配件 / ID");
         search.setValue(attachmentSearch);
         search.addEventListener("change", event -> {
             attachmentSearch = search.getValue();
@@ -777,6 +778,37 @@ public final class ArmoryScreen extends ApricityScreen {
         });
         clear.setDisabled(attachmentSearch.isBlank());
         String query = attachmentSearch.strip().toLowerCase(Locale.ROOT);
+        if (slots.get(attachmentSlot) instanceof AttachmentWorkspace.Leveled perk) {
+            var editor = new PerkEditor(perk, shown, ArmoryClientState.snapshot(), query);
+            var bar = node(panel, "div", "ua-perk-bar", "");
+            node(bar, "strong", "ua-anno", editor.caption());
+            editor.controls((caption, candidate) -> button(bar, caption, () -> pinPreview(entry, candidate))
+                    .setDisabled(candidate == null || equipmentPending));
+            button(searchRow, onlyStars ? "★" : "☆", () -> { onlyStars = !onlyStars; renderPage(); });
+            Element list = node(panel, "div", "ua-attach-list", "");
+            editorGrid = list;
+            int matches = 0;
+            for (var choice : editor.choices()) {
+                boolean starred = Favorites.global().containsFavorite(choice.icon());
+                if (onlyStars && !starred) continue;
+                matches++;
+                var row = node(list, "div", "ua-attach-row ua-attach-clickable status-5" + (choice.selected() ? " installed" : ""), "");
+                preview(node(row, "div", "ua-slot-icon", ""), choice.icon()).setAttribute("class", "ua-slot-icon-item");
+                var meta = node(row, "div", "ua-attach-main", "");
+                node(meta, "span", "ua-slot-name", choice.name());
+                node(meta, "span", "ua-attach-state " + (choice.available() ? "ua-state-5" : "ua-state-0"), choice.status());
+                hoverHint(meta, PerkEditor.tooltip(choice.icon()));
+                var star = node(row, "button", "ua-star", starred ? "★" : "☆");
+                star.addEventListener("click", event -> { event.stopPropagation(); toggleFavorite(importedEntry(choice.icon())); });
+                row.addEventListener("mouseenter", e -> Document.runWithContext(document, () -> compareStats(entry, shown, choice.preview())));
+                row.addEventListener("mouseleave", e -> Document.runWithContext(document, () -> compareStats(entry, shown, null)));
+                row.addEventListener("click", e -> {
+                    if (editorGrid == list && !equipmentPending && !choice.selected()) pinPreview(entry, choice.preview());
+                });
+            }
+            if (matches == 0) node(list, "span", "ua-no-matches", "没有匹配的模组");
+            return;
+        }
         if (slots.get(attachmentSlot) instanceof AttachmentWorkspace.Variant variant) {
             variantChoices(panel, entry, shown, variant, query);
             return;
@@ -1094,9 +1126,7 @@ public final class ArmoryScreen extends ApricityScreen {
         }
         if (ArmoryItemIdentity.isSuperbWarfareGun(entry.stack())) {
             if (entry.stack().getItem() != stack.getItem()) throw new IllegalArgumentException("改枪码来源不同");
-            previewStack = entry.stack();
-            com.sighs.universalarmory.armory.SuperbWarfareAttachmentAdapter.configure(previewStack,
-                    com.sighs.universalarmory.armory.SuperbWarfareAttachmentAdapter.configuration(stack), false);
+            previewStack = com.sighs.universalarmory.template.ArmoryTemplateService.previewOn(entry.stack(), GunTemplateCodecs.share().importCode(text.strip()));
         } else previewStack = stack;
         detailCodeDraft = text;
         renderPage();
@@ -1394,10 +1424,10 @@ public final class ArmoryScreen extends ApricityScreen {
 
     private Element preview(Element parent, ItemStack stack) {
         Element preview;
-        if (IGun.getIGunOrNull(stack) != null) {
+        if (ArmoryItemIdentity.kind(stack) == ArmoryItemIdentity.Kind.GUN) {
             preview = new GunShowElement(document);
             preview.setAttribute("item", String.valueOf(ForgeRegistries.ITEMS.getKey(stack.getItem())));
-            preview.setAttribute("nbt", stack.getOrCreateTag().toString());
+            if (stack.hasTag()) preview.setAttribute("nbt", stack.getTag().toString());
         } else {
             preview = new com.sighs.apricityui.element.Item(document);
             preview.setTextContent(stack.save(new CompoundTag()).toString());
@@ -1766,7 +1796,7 @@ public final class ArmoryScreen extends ApricityScreen {
     private void itemCard(Element parent, ArmoryEntry entry, boolean favourite, boolean compact) {
         switch (entry.kind()) {
             case GUN -> gunCard(parent, entry, favourite, compact);
-            case AMMO, ATTACHMENT, OTHER -> miniCard(parent, entry, favourite, compact);
+            case AMMO, ATTACHMENT, PERK, OTHER -> miniCard(parent, entry, favourite, compact);
         }
     }
 
@@ -1908,7 +1938,7 @@ public final class ArmoryScreen extends ApricityScreen {
         CompoundTag typeCounts = snapshot.getCompound("TypeCounts");
         Element tree = node(body, "div", "ua-tree", "");
         for (ArmoryItemIdentity.Kind kind : List.of(ArmoryItemIdentity.Kind.GUN,
-                ArmoryItemIdentity.Kind.AMMO, ArmoryItemIdentity.Kind.ATTACHMENT,
+                ArmoryItemIdentity.Kind.AMMO, ArmoryItemIdentity.Kind.ATTACHMENT, ArmoryItemIdentity.Kind.PERK,
                 ArmoryItemIdentity.Kind.OTHER)) {
             long count = remoteCounts ? kindCounts.getInt(kind.name())
                     : all.stream().filter(entry -> entry.kind() == kind).count();
@@ -1984,6 +2014,7 @@ public final class ArmoryScreen extends ApricityScreen {
             case GUN -> "枪械";
             case AMMO -> "弹药";
             case ATTACHMENT -> "零散配件";
+            case PERK -> "武器模组";
             case OTHER -> "其他";
         };
     }
@@ -2370,7 +2401,7 @@ public final class ArmoryScreen extends ApricityScreen {
             return;
         }
         for (ArmoryItemIdentity.Kind kind : List.of(ArmoryItemIdentity.Kind.GUN,
-                ArmoryItemIdentity.Kind.AMMO, ArmoryItemIdentity.Kind.ATTACHMENT,
+                ArmoryItemIdentity.Kind.AMMO, ArmoryItemIdentity.Kind.ATTACHMENT, ArmoryItemIdentity.Kind.PERK,
                 ArmoryItemIdentity.Kind.OTHER)) {
             List<ArmoryEntry> kindEntries = byKind.get(kind);
             if (kindEntries == null || kindEntries.isEmpty()) {
@@ -2538,7 +2569,8 @@ public final class ArmoryScreen extends ApricityScreen {
         Element title = node(stage, "div", "ua-toolbar-row", "");
         node(title, "strong", "ua-stage-name", shown.name());
         node(title, "span", "ua-anno", originLabel(entry) + (owns(entry) ? " ×" + entry.quantity() : ""));
-        preview(stage, shown.stack()).setAttribute("class", "ua-hero-preview ua-stage-model");
+        preview(stage, shown.stack()).setAttribute("class", "ua-hero-preview ua-stage-model"
+                + (ArmoryItemIdentity.isSuperbWarfareGun(shown.stack()) ? " ua-sbw-frame" : ""));
         AttachmentWorkspace workspace = AttachmentWorkspace.of(shown.stack());
         attachmentSlot = Math.max(0, Math.min(attachmentSlot, workspace.slots().size() - 1));
         renderSlots(stage, workspace);
@@ -2639,6 +2671,11 @@ public final class ArmoryScreen extends ApricityScreen {
         boolean hasParts = false;
         if (ArmoryItemIdentity.isSuperbWarfareGun(displayed)) {
             for (var slot : AttachmentWorkspace.of(displayed).slots()) {
+                if (slot instanceof AttachmentWorkspace.Leveled perk && perk.pick() != null) {
+                    var tag = node(tags, "span", "ua-feature-tag part", perk.summary());
+                    hoverHint(tag, PerkEditor.tooltip(perk.pick().stack()));
+                    hasParts = true;
+                }
                 if (slot instanceof AttachmentWorkspace.Variant v && v.selected() != 0) {
                     node(tags, "span", "ua-feature-tag part", v.label() + " · " + v.name(v.selected()));
                     hasParts = true;
@@ -2775,9 +2812,14 @@ public final class ArmoryScreen extends ApricityScreen {
             int slotIndex = index;
             Element row = node(grid, "div", "ua-equipped-slot" + (detailTab == 1 && index == attachmentSlot ? " active" : ""), "");
             String current;
-            if (slot instanceof AttachmentWorkspace.Variant variant) {
+            if (slot instanceof AttachmentWorkspace.Leveled perk) {
+                current = perk.summary();
+                if (perk.pick() == null) node(row, "span", "ua-empty-plus", "+");
+                else preview(row, perk.pick().stack()).setAttribute("class", "ua-equipped-item");
+            } else if (slot instanceof AttachmentWorkspace.Variant variant) {
                 current = variant.name(variant.selected());
-                node(row, "span", "ua-slot-name", current);
+                com.sighs.universalarmory.apricity.element.SbwPartElement.append(document, row, variant,
+                        variant.selected(), "ua-equipped-item");
             } else {
                 var part = (AttachmentWorkspace.Physical) slot;
                 current = part.empty() ? "空槽位" : attachmentName(part.effective());
@@ -2903,7 +2945,7 @@ public final class ArmoryScreen extends ApricityScreen {
         Element leftBody = panelBody(left);
         node(leftBody, "p", "ua-dialog-hint", "支持单条改枪码。解析只生成预览，不会直接生成物品。");
         Element input = node(leftBody, "textarea", "form-textarea", "");
-        input.setAttribute("placeholder", "TaCZ：UAT2:... 或 SBW：UAS1:...");
+        input.setAttribute("placeholder", "TaCZ：UAT2:... 或 SBW：UAS2:...（兼容 UAS1）");
         input.setValue(importDraft);
         input.addEventListener("input", event -> {
             importDraft = input.getValue();

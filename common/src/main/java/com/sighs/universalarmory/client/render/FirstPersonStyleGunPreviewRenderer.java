@@ -60,6 +60,25 @@ public final class FirstPersonStyleGunPreviewRenderer {
         }
 
         Minecraft minecraft = Minecraft.getInstance();
+        if (com.sighs.universalarmory.armory.ArmoryItemIdentity.isSuperbWarfareGun(gunStack)) {
+            if (minecraft.player == null) return false;
+            ItemStack preview = gunStack.copy();
+            float scale = Math.min(width * 0.48F, height * 1.15F);
+            poseStack.pushPose();
+            try {
+                poseStack.translate(x + width * 0.5F, y + height * 0.5F, OFFSET_Z);
+                poseStack.scale(scale, -scale, scale);
+                poseStack.mulPose(Axis.YP.rotationDegrees(YAW_DEGREES));
+                Lighting.setupForFlatItems();
+                new com.sighs.universalarmory.armory.PreviewHand(minecraft.player, preview).render(() ->
+                        minecraft.getItemRenderer().renderStatic(preview, net.minecraft.world.item.ItemDisplayContext.THIRD_PERSON_RIGHT_HAND,
+                                net.minecraft.client.renderer.LightTexture.FULL_BRIGHT, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY,
+                                poseStack, bufferSource, minecraft.level, 0));
+                return true;
+            } finally {
+                poseStack.popPose();
+            }
+        }
         Optional<GunDisplayInstance> gunDisplay = resolveGunDisplay(gunStack);
         GunDisplayInstance displayInstance = gunDisplay.orElse(null);
         if (displayInstance == null) {

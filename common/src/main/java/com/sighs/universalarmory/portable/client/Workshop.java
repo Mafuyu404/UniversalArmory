@@ -33,9 +33,10 @@ final class Workshop {
     void model(Element parent) {
         var caption = d.box(parent, "row");
         d.text(caption, "eyebrow stretch", label(entry.type()));
-        d.text(caption, "value", locked ? "已锁定" : "当前配置");
+        var shown = ui.draftState == ui.state && ui.perkDraft != null ? ui.perkDraft : original;
+        d.text(caption, "value", locked ? "已锁定" : shown != original ? "预装中" : "当前配置");
         d.text(parent, "headline", entry.name());
-        d.art(d.platform(parent), original);
+        d.art(d.platform(parent), shown);
         var line = d.box(parent, "row");
         d.text(line, "tag", "当前  " + amount(original) + "     /     备弹  " + ui.state.getInt("Ammo"));
         d.parts(line, entry);
@@ -60,14 +61,18 @@ final class Workshop {
             String code = ui.mc.keyboardHandler.getClipboard().strip();
             if (code.isBlank() || code.length() > 65536) throw new IllegalArgumentException("剪贴板中的配置码无效");
             var codec = GunTemplateCodecs.share();
-            var preview = codec.createPreviewStack(codec.importCode(code));
+            var template = codec.importCode(code);
+            var preview = com.sighs.universalarmory.armory.ArmoryItemIdentity.isSuperbWarfareGun(original)
+                    ? com.sighs.universalarmory.template.ArmoryTemplateService.previewOn(original, template)
+                    : codec.createPreviewStack(template);
             if (preview.getItem() != original.getItem() || !entry.resourceId().equals(KitView.gun(preview).resourceId()))
                 throw new IllegalArgumentException("配置码与当前型号不匹配");
             confirm(preview, "剪贴板配置");
         }).setDisabled(locked);
-        favorite(tools, original, false);
+        var selected = ui.draftState == ui.state && ui.perkDraft != null ? ui.perkDraft : original;
+        favorite(tools, selected, false);
         d.button(tools, "复制配置码", () -> {
-            ui.mc.keyboardHandler.setClipboard(GunTemplateCodecs.share().exportCode(original, "portable"));
+            ui.mc.keyboardHandler.setClipboard(GunTemplateCodecs.share().exportCode(selected, "portable"));
             ui.hint = "已复制";
         });
     }
@@ -78,10 +83,15 @@ final class Workshop {
             if (marked) favorites.removeFavorite(item); else favorites.addFavorite(item);
         });
     }
+    private void stage(ItemStack candidate) {
+        ui.draftState = ui.state;
+        ui.perkDraft = candidate;
+    }
     void sockets(Element parent) {
         d.text(parent, "title", "配件管理");
         var tabs = d.box(parent, "wrap sockets");
-        workspace = com.sighs.universalarmory.gui.AttachmentWorkspace.of(original);
+        if (ui.draftState != ui.state) ui.perkDraft = null;
+        workspace = com.sighs.universalarmory.gui.AttachmentWorkspace.of(ui.perkDraft == null ? original : ui.perkDraft);
         if (workspace.slots().stream().noneMatch(s -> s.id().equals(ui.slot))) {
             ui.slot = workspace.slots().isEmpty() ? "" : workspace.slots().get(0).id();
         }
@@ -103,11 +113,12 @@ final class Workshop {
             String title = slot.label() + " · " + slot.name(value);
             if (!(title + slot.id() + value).toLowerCase(Locale.ROOT).contains(ui.query.toLowerCase(Locale.ROOT))) continue;
             boolean selected = value == slot.selected();
-            var candidate = selected ? original : slot.preview(original, value);
+            var shown = ui.perkDraft == null ? original : ui.perkDraft;
+            var candidate = selected ? shown : slot.preview(shown, value);
             if (candidate.isEmpty()) continue;
             matches++;
             var row = d.box(list, "row part " + (selected ? "equipped" : locked ? "off" : "free"));
-            d.art(row, candidate);
+            com.sighs.universalarmory.apricity.element.SbwPartElement.append(d.document, row, slot, value, "profile");
             var meta = d.box(row, "column stretch");
             d.text(meta, "cut", title);
             d.text(meta, "tag", selected ? "当前配置" : locked ? "锁定" : "点击确认更换");
@@ -134,13 +145,38 @@ final class Workshop {
         if (ui.slot.isEmpty()) { d.text(parent, "tag", workspace.notice()); return; }
         var tools = d.box(parent, "row");
         var search = d.add(tools, "input", "field stretch", "");
-        search.setAttribute("placeholder", "兼容配件 / ID");
+        search.setAttribute("placeholder", ui.slot.startsWith("PERK_") ? "兼容模组 / ID" : "兼容配件 / ID");
         search.setValue(ui.query);
         d.button(tools, "筛选", () -> ui.query = search.getValue().strip());
         var list = d.scroll(parent, "pool" + ui.slot + ui.query, "pool stretch");
         var selected = workspace.slots().stream().filter(s -> s.id().equals(ui.slot)).findFirst().orElseThrow();
         if (selected instanceof com.sighs.universalarmory.gui.AttachmentWorkspace.Variant variant) {
             variants(list, variant);
+            return;
+        }
+        if (selected instanceof com.sighs.universalarmory.gui.AttachmentWorkspace.Leveled perk) {
+            var shown = ui.draftState == ui.state && ui.perkDraft != null ? ui.perkDraft : original;
+            compare(shown);
+            var bar = d.box(list, "wrap tools");
+            var editor = new com.sighs.universalarmory.gui.PerkEditor(perk, shown, ui.state, ui.query);
+            d.text(bar, "value", editor.caption());
+            editor.controls((label, candidate) -> d.button(bar, label, () -> stage(candidate)).setDisabled(locked || candidate == null));
+            if (shown != original) {
+                d.button(bar, "应用预装", () -> confirm(shown, "模组预装")).setDisabled(locked || perk.state().free() < 0);
+                d.button(bar, "撤销", () -> ui.perkDraft = null);
+            }
+            for (var choice : editor.choices()) {
+                var row = d.box(list, "row part " + (choice.selected() ? "equipped" : locked || !choice.available() ? "off" : "free"));
+                row.setAttribute("title", com.sighs.universalarmory.gui.PerkEditor.tooltip(choice.icon()));
+                d.art(row, choice.icon());
+                var meta = d.box(row, "column stretch");
+                d.text(meta, "cut", choice.name());
+                d.text(meta, "tag", choice.status());
+                favorite(row, choice.icon(), true);
+                row.addEventListener("mouseenter", e -> Document.runWithContext(d.document, () -> compare(choice.preview())));
+                row.addEventListener("mouseleave", e -> Document.runWithContext(d.document, () -> compare(shown)));
+                if (!locked && !choice.selected()) row.addEventListener("click", e -> ui.act(() -> stage(choice.preview())));
+            }
             return;
         }
         AttachmentType slot = ((com.sighs.universalarmory.gui.AttachmentWorkspace.Physical) selected).type();

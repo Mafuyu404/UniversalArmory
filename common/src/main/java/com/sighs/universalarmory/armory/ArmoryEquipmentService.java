@@ -32,7 +32,11 @@ public final class ArmoryEquipmentService {
     }
 
     public static Result perform(ServerPlayer player, ArmoryBlockEntity armory, String action, String entryId, CompoundTag operation) {
-        return perform(new ArmoryTransaction(player, armory), action, entryId, operation, false);
+        var result = perform(new ArmoryTransaction(player, armory), action, entryId, operation, false);
+        if (!action.equals("craft") && ArmoryItemIdentity.isSuperbWarfareGun(result.stack())) {
+            com.sighs.universalarmory.portable.Loadout.remapCarried(player, armory.inventoryId(), entryId, result.inventoryId(), result.stack());
+        }
+        return result;
     }
 
     public static Result portable(ServerPlayer player, ArmoryStorage storage, String action, String entryId, CompoundTag operation) {
@@ -161,18 +165,18 @@ public final class ArmoryEquipmentService {
         return recipe;
     }
 
-    private static ItemStack decode(String code) {
-        if (code.isBlank() || code.length() > 65536) {
-            throw new IllegalArgumentException("无效的改枪码长度");
-        }
-        return GunTemplateCodecs.share().createPreviewStack(GunTemplateCodecs.share().importCode(code));
+    private static com.sighs.universalarmory.template.GunTemplate decode(String code) {
+        if (code.isBlank() || code.length() > 65536) throw new IllegalArgumentException("无效的改枪码长度");
+        return GunTemplateCodecs.share().importCode(code);
     }
 
-    private static void configure(ItemStack actual, ItemStack desired, ArmoryTransaction transaction,
+    private static void configure(ItemStack actual, com.sighs.universalarmory.template.GunTemplate template, ArmoryTransaction transaction,
                                   long copies, Map<String, Long> reserved) {
+        var desired = GunTemplateCodecs.share().createPreviewStack(template);
         if (ArmoryItemIdentity.isSuperbWarfareGun(actual)) {
             if (actual.getItem() != desired.getItem()) throw new IllegalArgumentException("SBW 改枪码型号不匹配");
             SuperbWarfareAttachmentAdapter.configure(actual, SuperbWarfareAttachmentAdapter.configuration(desired), true);
+            SbwPerks.apply(actual, template.perks(), transaction, copies, transaction.portable());
             return;
         }
         IGun gun = IGun.getIGunOrNull(actual);

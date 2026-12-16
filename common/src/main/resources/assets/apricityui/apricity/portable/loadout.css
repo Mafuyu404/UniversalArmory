@@ -71,6 +71,7 @@
 .part,.binding,.installed,.source { padding:5px 8px;border-bottom:1px solid var(--line);flex-shrink:0;box-sizing:border-box;background-color:var(--layer); }
 .part { width:49%;min-height:58px; }
 .part .column { gap:2px;min-width:100px; }
+.part .profile { flex:0 1 40%;width:40%;height:48px;min-width:0;pointer-events:none; }
 .socket .sprite { width:28px;height:28px; }
 .source { width:100%; }
 .source .profile { width:128px;height:48px; }

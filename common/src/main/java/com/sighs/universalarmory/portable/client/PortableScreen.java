@@ -30,6 +30,8 @@ public final class PortableScreen extends ApricityScreen {
     int selected, move = -1, drag = -1, number, candidate = -1;
     boolean bag, sort, choosing, hudOnChange, hudNearby, hudSpecial, hudGunStatus;
     String filter = "GUN", search = "", focus = "", slot = "", sources = "", hint = "", query = "";
+    net.minecraft.world.item.ItemStack perkDraft;
+    CompoundTag draftState;
     String question;
     Runnable confirmation;
     private Document doc;

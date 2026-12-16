@@ -82,7 +82,7 @@ class KitView {
     }
     Element art(Element parent, ItemStack stack) {
         Element image;
-        if (IGun.getIGunOrNull(stack) != null) {
+        if (ArmoryItemIdentity.kind(stack) == ArmoryItemIdentity.Kind.GUN) {
             image = new GunShowElement(document);
             image.setAttribute("item", String.valueOf(ForgeRegistries.ITEMS.getKey(stack.getItem())));
             if (stack.hasTag()) image.setAttribute("nbt", stack.getTag().toString());

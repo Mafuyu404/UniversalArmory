@@ -28,8 +28,13 @@ public final class GunTemplate {
 
     private final Map<String, Integer> variants;
 
-    static GunTemplate sbw(String name, ResourceLocation gunId, Map<String, Integer> variants) {
-        return new GunTemplate(name, gunId, null, false, Map.of(), Map.copyOf(variants));
+    private String perks;
+    public String perks() { return perks; }
+
+    static GunTemplate sbw(String name, ResourceLocation gunId, Map<String, Integer> variants, String perks) {
+        var template = new GunTemplate(name, gunId, null, false, Map.of(), Map.copyOf(variants));
+        template.perks = perks;
+        return template;
     }
 
     @Nullable Map<String, Integer> variants() { return variants; }

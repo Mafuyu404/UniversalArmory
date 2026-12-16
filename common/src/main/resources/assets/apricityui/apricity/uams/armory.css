@@ -2518,6 +2518,12 @@ body {
 .ua-source-attachment-icon, .ua-source-attachment-item { width: 25px; height: 25px; }
 .ua-stage .ua-stage-model { max-height: 230px; }
 .ua-workspace.editing .ua-stage-model { max-height: 165px; }
+.ua-stage .ua-sbw-frame { background-color:#22303d; }
+.ua-workbench .ua-variant-model { flex:0 0 72px; width:96%; height:72px; pointer-events:none; }
+.ua-workbench .ua-perk-bar { display:flex; flex-wrap:wrap; align-items:center; flex-shrink:0; gap:6px; padding:7px 0; }
+.ua-perk-bar .ua-anno { flex:1 1 auto; font-size:14px; }
+.ua-perk-bar .button { min-width:36px; height:28px; padding:0 10px; }
+.ua-workbench .ua-slot-tabs .perk-tab { background-color:#1c3545; color:#abe2e5; border-bottom:2px solid #68b6b5; }
 .ua-stage .ua-statbars { gap: 8px; }
 .ua-attach-search .ua-picker { flex: 0 0 110px; width: 110px; height: 28px; }
 .ua-attach-search .form-input { min-width: 60px; }

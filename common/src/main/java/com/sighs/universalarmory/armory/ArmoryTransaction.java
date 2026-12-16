@@ -41,6 +41,8 @@ public final class ArmoryTransaction {
         }
     }
 
+    boolean portable() { return armory == null; }
+
     public ArmoryStorage storage() {
         return draft;
     }
