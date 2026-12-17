@@ -60,6 +60,11 @@ public final class ArmoryItemIdentity {
         return IAttachment.getIAttachmentOrNull(stack) != null ? Kind.ATTACHMENT : Kind.OTHER;
     }
 
+    public static String gunSource(ItemStack stack) {
+        if (!ModList.get().isLoaded("superbwarfare") || !ModList.get().isLoaded("tacz") || kind(stack) != Kind.GUN) return "";
+        return isSuperbWarfareGun(stack) ? "SBW" : "TaCZ";
+    }
+
     public static boolean isSuperbWarfareGun(ItemStack stack) {
         if (!superbWarfareItem(stack)) return false;
         try {

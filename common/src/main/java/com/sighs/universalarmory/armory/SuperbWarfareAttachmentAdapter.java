@@ -11,17 +11,9 @@ import java.util.Locale;
 public final class SuperbWarfareAttachmentAdapter {
     private SuperbWarfareAttachmentAdapter() {}
 
-    private enum Part {
-        SCOPE("瞄具"), MAGAZINE("弹匣"), BARREL("枪管"), STOCK("枪托"), GRIP("握把");
-        final String label;
-        final String suffix;
-        Part(String label) {
-            this.label = label;
-            suffix = name().substring(0, 1) + name().substring(1).toLowerCase(Locale.ROOT);
-        }
-    }
+    private record Part(String id, String label, String suffix, Object key) {}
 
-    public record Slot(String id, String label, int selected, List<Integer> choices) {}
+    public record Slot(String id, String label, String bonePrefix, int selected, List<Integer> choices) {}
 
     public static List<Slot> slots(ItemStack stack) {
         return inspect(stack, null, 0, false);
@@ -61,6 +53,43 @@ public final class SuperbWarfareAttachmentAdapter {
         }
     }
 
+    private static List<Part> attachmentTypes(ClassLoader loader, Class<?> gun, Class<?> dataType, Class<?> type,
+                                              ItemStack stack) throws ReflectiveOperationException {
+        Object data = dataType.getMethod("from", ItemStack.class).invoke(null, stack);
+        List<Part> result = new ArrayList<>();
+        for (Object value : type.getEnumConstants()) {
+            String id = ((Enum<?>) value).name();
+            String method = id.substring(0, 1) + id.substring(1).toLowerCase(Locale.ROOT);
+            var has = Arrays.stream(gun.getMethods()).filter(m -> m.getName().equals("hasCustom" + method)
+                    && m.getParameterCount() == 1 && m.getParameterTypes()[0] == dataType).findFirst().orElse(null);
+            var valid = Arrays.stream(gun.getMethods()).filter(m -> m.getName().startsWith("getValid" + method)
+                    && m.getName().endsWith("s") && m.getParameterCount() == 0
+                    && m.getReturnType() == int[].class).findFirst().orElse(null);
+            if (has == null || valid == null) continue;
+            String apiName = (String) type.getMethod("getAttachmentName").invoke(value);
+            String label = SbwLabels.attachmentType(id, apiName);
+            if ((boolean) has.invoke(stack.getItem(), data)) result.add(new Part(id, label, method, value));
+        }
+        return List.copyOf(result);
+    }
+
+    private static void ensureNoLoadedAmmoLoss(ItemStack stack, Class<?> gun, Class<?> dataType, Class<?> type,
+                                               int value, Object key, Object currentData)
+            throws ReflectiveOperationException {
+        ItemStack preview = stack.copy();
+        Object previewData = dataType.getMethod("from", ItemStack.class).invoke(null, preview);
+        Object previewAttachment = dataType.getField("attachment").get(previewData);
+        previewAttachment.getClass().getMethod("set", type, int.class).invoke(previewAttachment, key, value);
+        int currentCapacity = (int) gun.getMethod("getCustomMagazine", dataType).invoke(stack.getItem(), currentData);
+        int previewCapacity = (int) gun.getMethod("getCustomMagazine", dataType).invoke(stack.getItem(), previewData);
+        if (currentCapacity == previewCapacity) return;
+        for (String field : List.of("ammo", "virtualAmmo")) {
+            Object counter = dataType.getField(field).get(currentData);
+            if ((int) counter.getClass().getMethod("get").invoke(counter) != 0)
+                throw new IllegalArgumentException("请先在 SBW 中清空弹药，再更换会改变弹匣容量的配件");
+        }
+    }
+
     private static List<Slot> inspect(ItemStack stack, String requested, int value, boolean commit) {
         if (!ArmoryItemIdentity.isSuperbWarfareGun(stack)) return List.of();
         try {
@@ -70,35 +99,29 @@ public final class SuperbWarfareAttachmentAdapter {
             if (!gun.isInstance(stack.getItem())) return List.of();
             Class<?> dataType = loader.loadClass(base + "data.gun.GunData");
             Class<?> type = loader.loadClass(base + "data.gun.value.AttachmentType");
+            var definitions = attachmentTypes(loader, gun, dataType, type, stack);
             Object data = dataType.getMethod("from", ItemStack.class).invoke(null, stack);
             if (!(boolean) gun.getMethod("canEditAttachments", dataType).invoke(stack.getItem(), data)) return List.of();
             Object attachment = dataType.getField("attachment").get(data);
             var get = attachment.getClass().getMethod("get", type);
             List<Slot> slots = new ArrayList<>();
-            for (Part part : Part.values()) {
-                if (requested != null && !requested.equals(part.name())) continue;
-                if (!(boolean) gun.getMethod("hasCustom" + part.suffix, dataType).invoke(stack.getItem(), data)) continue;
-                int[] valid = (int[]) gun.getMethod("getValid" + part.suffix + "s").invoke(stack.getItem());
+            for (Part part : definitions) {
+                if (requested != null && !requested.equals(part.id())) continue;
+                if (!(boolean) gun.getMethod("hasCustom" + part.suffix(), dataType).invoke(stack.getItem(), data)) continue;
+                int[] valid = (int[]) gun.getMethod("getValid" + part.suffix() + "s").invoke(stack.getItem());
                 if (valid.length == 0) continue;
-                Object key = type.getField(part.name()).get(null);
+                Object key = part.key();
                 int current = (int) get.invoke(attachment, key);
                 var choices = Arrays.stream(valid).distinct().sorted().boxed().toList();
                 if (requested != null) {
                     if (!choices.contains(value) || current == value) return List.of();
                     // SBW normally returns ammo to a player. Do not mutate live player data outside the storage transaction.
-                    if (commit && part == Part.MAGAZINE) {
-                        for (String field : List.of("ammo", "virtualAmmo")) {
-                            Object counter = dataType.getField(field).get(data);
-                            if ((int) counter.getClass().getMethod("get").invoke(counter) != 0) {
-                                throw new IllegalArgumentException("请先在 SBW 中清空弹药，再更换弹匣方案");
-                            }
-                        }
-                    }
+                    if (commit) ensureNoLoadedAmmoLoss(stack, gun, dataType, type, value, key, data);
                     attachment.getClass().getMethod("set", type, int.class).invoke(attachment, key, value);
                     dataType.getMethod("save").invoke(data);
                     if (commit && slots(stack.copy()).stream().noneMatch(s -> s.id().equals(requested) && s.selected() == value)) return List.of();
                 }
-                slots.add(new Slot(part.name(), part.label, current, choices));
+                slots.add(new Slot(part.id(), part.label(), (String) type.getMethod("getAttachmentName").invoke(part.key()), current, choices));
             }
             return List.copyOf(slots);
         } catch (ReflectiveOperationException | LinkageError failure) {

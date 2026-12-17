@@ -560,6 +560,9 @@ body {
   box-shadow: var(--shadow-hard-sm);
 }
 
+.ua-table-name { display:flex; align-items:center; gap:10px; }
+.ua-small-gun { flex:0 0 84px; width:84px; height:36px; background-color:var(--deep-dark); }
+
 .ua-card-preview {
   display: block;
   height: 50px;

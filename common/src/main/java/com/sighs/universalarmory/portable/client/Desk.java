@@ -191,6 +191,17 @@ abstract class Desk extends KitView {
                 button(line, labels[i], () -> { ui.filter = id; reload(); }, id.equals(ui.filter));
             }
         }
+        if (kit && (ui.filter.equals("GUN") || ui.filter.startsWith("GUN:"))) {
+            button(line, "全部枪种", () -> { ui.filter = "GUN"; reload(); }, ui.filter.equals("GUN"));
+        }
+        if (ui.filter.equals("GUN") || ui.filter.startsWith("GUN:")) {
+            var categories = ui.state.getCompound("GunTypes");
+            for (String id : new java.util.TreeSet<>(categories.getAllKeys())) {
+                String filter = "GUN:" + id;
+                String label = KitView.label(id) + " · " + categories.getInt(id);
+                button(line, label, () -> { ui.filter = filter; reload(); }, filter.equals(ui.filter));
+            }
+        }
         var tools = box(line, "row search stretch");
         var field = add(tools, "input", "field stretch", "");
         field.setAttribute("placeholder", "名称 / 类型 / ID");

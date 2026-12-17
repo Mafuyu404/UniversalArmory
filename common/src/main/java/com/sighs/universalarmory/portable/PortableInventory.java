@@ -12,20 +12,33 @@ import java.util.*;
 final class PortableInventory {
     private PortableInventory() { }
 
+    private static boolean matchesFilter(String filter, ArmoryEntry entry) {
+        if (filter.isEmpty()) return true;
+        if (filter.startsWith("GUN:")) return entry.kind() == ArmoryItemIdentity.Kind.GUN && filter.substring(4).equals(entry.type());
+        return entry.kind().name().equals(filter);
+    }
+
     static void page(ServerPlayer player, ArmoryStorage storage, CompoundTag req, CompoundTag view, String focus) {
         String filter = req.getString("Filter");
         String search = req.getString("Search").toLowerCase(Locale.ROOT);
         if (search.length() > 128) throw new IllegalArgumentException("搜索内容过长");
         List<ArmoryEntry> rows = new ArrayList<>();
+        Map<String, Integer> gunTypes = new java.util.TreeMap<>();
         for (var entry : storage.entries()) {
             var stack = entry.prototype();
-            rows.add(new ArmoryEntry(ArmoryItemIdentity.key(stack), stack, entry.quantity(), List.of(entry.id()), ArmoryEntry.Origin.INVENTORY, -1));
+            var armoryEntry = new ArmoryEntry(ArmoryItemIdentity.key(stack), stack, entry.quantity(), List.of(entry.id()), ArmoryEntry.Origin.INVENTORY, -1);
+            rows.add(armoryEntry);
+            if (armoryEntry.kind() == ArmoryItemIdentity.Kind.GUN)
+                gunTypes.merge(armoryEntry.type(), 1, Integer::sum);
         }
         for (var unlock : storage.attachmentUnlocks().entrySet()) {
             var item = ArmoryAttachmentPool.stack(unlock.getKey());
             if (!item.isEmpty()) rows.add(new ArmoryEntry(unlock.getKey(), item, unlock.getValue(), List.of(), ArmoryEntry.Origin.INVENTORY, -1));
         }
-        rows.removeIf(entry -> !filter.isEmpty() && !entry.kind().name().equals(filter) || !search.isEmpty()
+        var categories = new CompoundTag();
+        gunTypes.forEach(categories::putInt);
+        view.put("GunTypes", categories);
+        rows.removeIf(entry -> !matchesFilter(filter, entry) || !search.isEmpty()
                 && !(entry.name() + " " + entry.type() + " " + ArmoryItemIdentity.resourceId(entry.stack()) + " " + entry.key()).toLowerCase(Locale.ROOT).contains(search));
         if (req.getBoolean("Sort")) rows.sort(Comparator.comparing(ArmoryEntry::quantity).reversed());
         int pages = Math.max(1, (rows.size() + 11) / 12);

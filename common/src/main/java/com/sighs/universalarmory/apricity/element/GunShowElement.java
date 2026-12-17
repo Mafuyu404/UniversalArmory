@@ -54,6 +54,33 @@ public class GunShowElement extends MinecraftElement {
         super(document, TAG_NAME);
     }
 
+    public static com.sighs.apricityui.init.Element icon(Document document, ItemStack stack, String texture) {
+        var frame = com.sighs.apricityui.init.Element.init(document.createElement("div"));
+        frame.setAttribute("style", "position:relative;min-width:0;overflow:hidden;");
+        com.sighs.apricityui.init.Element image;
+        if (texture.isEmpty()) {
+            image = new GunShowElement(document);
+            image.setAttribute("item", String.valueOf(ForgeRegistries.ITEMS.getKey(stack.getItem())));
+            if (stack.hasTag()) image.setAttribute("nbt", stack.getTag().toString());
+        } else {
+            image = com.sighs.apricityui.init.Element.init(document.createElement("texture"));
+            image.setAttribute("src", texture);
+        }
+        image.setAttribute("style", "position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain;pointer-events:none;");
+        frame.append(image);
+        String source = com.sighs.universalarmory.armory.ArmoryItemIdentity.gunSource(stack);
+        if (!source.isEmpty()) {
+            var badge = com.sighs.apricityui.init.Element.init(document.createElement("span"));
+            badge.setAttribute("class", "gun-source-badge");
+            badge.setAttribute("style", "position:absolute;z-index:2;top:2px;left:2px;padding:0 3px;border:1px solid currentColor;"
+                    + "border-radius:2px;background-color:#091421;font-size:9px;line-height:12px;height:14px;box-sizing:border-box;"
+                    + "font-weight:bold;white-space:nowrap;pointer-events:none;color:" + (source.equals("SBW") ? "#64e3cf" : "#ffc16a"));
+            badge.setTextContent(source);
+            frame.append(badge);
+        }
+        return frame;
+    }
+
     @Override
     public void tick() {
         super.tick();

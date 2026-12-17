@@ -34,15 +34,13 @@ public record AttachmentWorkspace(List<Slot> slots, String notice) {
         }
     }
 
-    public record Variant(String id, String label, int selected, List<Integer> choices, ResourceLocation model) implements Slot {
+    public record Variant(String id, String label, String bonePrefix, int selected, List<Integer> choices, ResourceLocation model) implements Slot {
         public String name(int value) { return value == 0 ? "原装" : "方案 " + value; }
         public ItemStack preview(ItemStack shown, int value) {
             ItemStack copy = shown.copy();
             return SuperbWarfareAttachmentAdapter.apply(copy, id, value) ? copy : ItemStack.EMPTY;
         }
-        public String bone(int value) {
-            return id.substring(0, 1) + id.substring(1).toLowerCase(java.util.Locale.ROOT) + value;
-        }
+        public String bone(int value) { return bonePrefix + value; }
     }
 
     public static AttachmentWorkspace of(ItemStack shown) {
@@ -50,7 +48,7 @@ public record AttachmentWorkspace(List<Slot> slots, String notice) {
             try {
                 var slots = new java.util.ArrayList<Slot>();
                 for (var s : SuperbWarfareAttachmentAdapter.slots(shown.copy()))
-                    slots.add(new Variant(s.id(), s.label(), s.selected(), s.choices(), ArmoryItemIdentity.resourceId(shown)));
+                    slots.add(new Variant(s.id(), s.label(), s.bonePrefix(), s.selected(), s.choices(), ArmoryItemIdentity.resourceId(shown)));
                 try {
                     var state = com.sighs.universalarmory.armory.SbwPerks.read(shown);
                     for (var type : state.choices().keySet())

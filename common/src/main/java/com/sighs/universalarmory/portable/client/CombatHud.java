@@ -103,8 +103,7 @@ final class CombatHud extends KitView {
         }
         var title = box(status, "column summary");
         text(title, "cut", name(hand));
-        if (now.texture.isEmpty()) art(title, hand);
-        else add(title, "texture", "silhouette", "").setAttribute("src", now.texture);
+        art(title, hand, now.texture);
         var values = box(status, "column values");
         var line = box(values, "row digits");
         text(line, now.level < 20 && !now.mode.isEmpty() ? "counter alert" : "counter", now.amount);

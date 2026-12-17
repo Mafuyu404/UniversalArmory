@@ -1425,9 +1425,7 @@ public final class ArmoryScreen extends ApricityScreen {
     private Element preview(Element parent, ItemStack stack) {
         Element preview;
         if (ArmoryItemIdentity.kind(stack) == ArmoryItemIdentity.Kind.GUN) {
-            preview = new GunShowElement(document);
-            preview.setAttribute("item", String.valueOf(ForgeRegistries.ITEMS.getKey(stack.getItem())));
-            if (stack.hasTag()) preview.setAttribute("nbt", stack.getTag().toString());
+            preview = GunShowElement.icon(document, stack, "");
         } else {
             preview = new com.sighs.apricityui.element.Item(document);
             preview.setTextContent(stack.save(new CompoundTag()).toString());
@@ -1612,6 +1610,9 @@ public final class ArmoryScreen extends ApricityScreen {
     private String typeLabel(String type) {
         if (type == null || type.isBlank()) {
             return "未知";
+        }
+        if (type.startsWith("SBW:")) {
+            return com.sighs.universalarmory.armory.SbwLabels.gunType(type.substring(4));
         }
         return switch (type.toLowerCase(Locale.ROOT)) {
             case "rifle" -> "突击步枪";
@@ -2457,7 +2458,13 @@ public final class ArmoryScreen extends ApricityScreen {
         Element body = node(table, "tbody", "", "");
         for (ArmoryEntry entry : entries) {
             Element row = node(body, "tr", selectedKeys.contains(entry.key()) ? "selected" : "", "");
-            node(row, "td", "", entry.name());
+            Element name = node(row, "td", entry.kind() == ArmoryItemIdentity.Kind.GUN ? "ua-table-name" : "", "");
+            if (entry.kind() == ArmoryItemIdentity.Kind.GUN) {
+                var icon = GunShowElement.icon(document, entry.stack(), "");
+                icon.setAttribute("class", "ua-small-gun");
+                name.append(icon);
+            }
+            node(name, "span", "", entry.name());
             node(row, "td", "", typeLabel(entry));
             node(row, "td", "", shortCode(entry));
             node(row, "td", "", entry.kind() == ArmoryItemIdentity.Kind.GUN
@@ -2677,7 +2684,7 @@ public final class ArmoryScreen extends ApricityScreen {
                     hasParts = true;
                 }
                 if (slot instanceof AttachmentWorkspace.Variant v && v.selected() != 0) {
-                    node(tags, "span", "ua-feature-tag part", v.label() + " · " + v.name(v.selected()));
+                    node(tags, "span", "ua-feature-tag part", v.label());
                     hasParts = true;
                 }
             }

@@ -39,9 +39,10 @@ public record ArmoryEntry(String key, ItemStack stack, BigInteger quantity,
     }
 
     public String name() {
+        boolean gun = kind() == ArmoryItemIdentity.Kind.GUN;
         String hover = PlainText.strip(stack.getHoverName().getString());
         if (readable(hover)) {
-            return sourceLabel() + hover;
+            return (gun ? "" : sourceLabel()) + hover;
         }
         if (kind() == ArmoryItemIdentity.Kind.GUN && !ArmoryItemIdentity.isSuperbWarfareGun(stack)) {
             String localized = gunIndex() == null ? "" : PlainText.strip(net.minecraft.network.chat.Component
@@ -62,7 +63,7 @@ public record ArmoryEntry(String key, ItemStack stack, BigInteger quantity,
         }
         ResourceLocation id = resourceId();
         String path = id == null ? "" : id.getPath().replace('_', ' ').strip();
-        return sourceLabel() + PlainText.strip(path.isEmpty() ? hover : path);
+        return (gun ? "" : sourceLabel()) + PlainText.strip(path.isEmpty() ? hover : path);
     }
 
     private String sourceLabel() {
@@ -87,7 +88,7 @@ public record ArmoryEntry(String key, ItemStack stack, BigInteger quantity,
     public String type() {
         if (kind() == ArmoryItemIdentity.Kind.PERK) return SbwPerks.label(stack);
         if (ArmoryItemIdentity.isSuperbWarfareGun(stack)) {
-            return "SBW";
+            return SbwProfile.gunType(stack);
         }
         if (ArmoryItemIdentity.isSuperbWarfareAmmo(stack)) {
             return "SBW";

@@ -7,11 +7,26 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-public record SbwProfile(Map<String, Double> stats, ItemStack ammo, int loaded) {
+public record SbwProfile(Map<String, Double> stats, ItemStack ammo, int loaded, String gunType) {
     private static final String BASE = "com.atsuishio.superbwarfare.data.gun.";
     private static final java.util.Set<String> KEYS = java.util.Set.of(
             "DAMAGE", "RPM", "WEIGHT", "MAGAZINE", "RECOIL_X", "RECOIL_Y", "SPREAD", "DEFAULT_ZOOM");
-    private static final SbwProfile EMPTY = new SbwProfile(Map.of(), ItemStack.EMPTY, 0);
+    private static final SbwProfile EMPTY = new SbwProfile(Map.of(), ItemStack.EMPTY, 0, "");
+
+    public static String gunType(ItemStack stack) {
+        if (!ArmoryItemIdentity.isSuperbWarfareGun(stack)) return "";
+        try {
+            ClassLoader loader = stack.getItem().getClass().getClassLoader();
+            var gun = loader.loadClass(BASE + "GunData");
+            var prop = loader.loadClass(BASE + "GunProp");
+            Object data = gun.getMethod("from", ItemStack.class).invoke(null, stack.copy());
+            Object value = gun.getMethod("get", prop).invoke(data, prop.getField("GUN_TYPE").get(null));
+            return value instanceof Enum<?> category ? "SBW:" + category.name() : "";
+        } catch (ReflectiveOperationException | LinkageError unavailable) {
+            LoggerFactory.getLogger(SbwProfile.class).debug("SBW gun category unavailable", unavailable);
+            return "";
+        }
+    }
 
     static void refill(ItemStack stack, ArmoryTransaction transaction, boolean portable) {
         var profile = read(stack);
@@ -62,6 +77,8 @@ public record SbwProfile(Map<String, Double> stats, ItemStack ammo, int loaded) 
             if (registryId == null || !definitions.containsKey(registryId.toString())) return EMPTY;
             Object data = gun.getMethod("from", ItemStack.class).invoke(null, stack.copy());
             var get = gun.getMethod("get", prop);
+            Object gunType = get.invoke(data, prop.getField("GUN_TYPE").get(null));
+            String category = gunType instanceof Enum<?> value ? "SBW:" + value.name() : "";
             for (String key : KEYS) {
                 Object value = get.invoke(data, prop.getField(key).get(null));
                 if (value instanceof Number n && Double.isFinite(n.doubleValue())) values.put(key, n.doubleValue());
@@ -77,10 +94,10 @@ public record SbwProfile(Map<String, Double> stats, ItemStack ammo, int loaded) 
             } else if (type.equals("ITEM")) {
                 ammo = (ItemStack) consumer.getClass().getMethod("stack").invoke(consumer);
             }
-            return new SbwProfile(Map.copyOf(values), ArmoryItemIdentity.isSuperbWarfareAmmo(ammo) ? ammo.copy() : ItemStack.EMPTY, loaded);
+            return new SbwProfile(Map.copyOf(values), ArmoryItemIdentity.isSuperbWarfareAmmo(ammo) ? ammo.copy() : ItemStack.EMPTY, loaded, category);
         } catch (ReflectiveOperationException | LinkageError failure) {
             LoggerFactory.getLogger(SbwProfile.class).debug("SBW profile unavailable", failure);
-            return new SbwProfile(Map.copyOf(values), ItemStack.EMPTY, 0);
+            return new SbwProfile(Map.copyOf(values), ItemStack.EMPTY, 0, "");
         }
     }
 }

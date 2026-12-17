@@ -33,7 +33,7 @@ public record ArmoryTemplateService(GunTemplateShareService tacz) implements Gun
         if (sections.length != (full ? 2 : 1)) throw new IllegalArgumentException("SBW 模组字段错误");
         String[] fields = sections[0].split(";", -1);
         ResourceLocation id = ResourceLocation.tryParse(fields[0]);
-        if (id == null || !id.getNamespace().equals("superbwarfare") || fields.length > 6)
+        if (id == null || !id.getNamespace().equals("superbwarfare"))
             throw new IllegalArgumentException("无效的 SBW 改枪码");
         var slots = new TreeMap<String, Integer>();
         for (int i = 1; i < fields.length; i++) {

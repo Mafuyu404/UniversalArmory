@@ -8,7 +8,7 @@ body,#display { width:100%;height:100%;pointer-events:none;background:transparen
 .summary { width:164px;align-items:center;gap:3px; }
 .summary .cut { max-width:100%; }
 .summary .sprite,.sector .sprite { width:52px;height:52px;transform:scale(2.85); }
-.silhouette,.summary .profile { display:block;width:145px;height:52px;object-fit:contain; }
+.summary .profile { display:block;width:145px;height:52px;object-fit:contain; }
 .values { min-width:116px;gap:2px; }
 .counter { font-size:41px;line-height:1;font-weight:bold; }
 .reserve { font-size:21px;color:var(--muted); }

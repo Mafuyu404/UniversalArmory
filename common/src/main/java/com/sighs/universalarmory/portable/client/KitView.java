@@ -40,6 +40,8 @@ class KitView {
     }
     static String address(int i) { return (i / 3 + 1) + "" + (char) ('A' + i % 3); }
     static String label(String type) {
+        if (type != null && type.startsWith("SBW:"))
+            return com.sighs.universalarmory.armory.SbwLabels.gunType(type.substring(4));
         return switch (type.toLowerCase(Locale.ROOT)) {
             case "rifle" -> "突击步枪";
             case "smg" -> "冲锋枪";
@@ -81,11 +83,12 @@ class KitView {
         return stack.isDamageableItem() ? "耐久 " + (stack.getMaxDamage() - stack.getDamageValue()) + "/" + stack.getMaxDamage() : "×" + stack.getCount();
     }
     Element art(Element parent, ItemStack stack) {
+        return art(parent, stack, "");
+    }
+    Element art(Element parent, ItemStack stack, String texture) {
         Element image;
-        if (ArmoryItemIdentity.kind(stack) == ArmoryItemIdentity.Kind.GUN) {
-            image = new GunShowElement(document);
-            image.setAttribute("item", String.valueOf(ForgeRegistries.ITEMS.getKey(stack.getItem())));
-            if (stack.hasTag()) image.setAttribute("nbt", stack.getTag().toString());
+        if (isGun(stack)) {
+            image = GunShowElement.icon(document, stack, texture);
             image.setAttribute("class", "profile");
         } else {
             image = new com.sighs.apricityui.element.Item(document);
