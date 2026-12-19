@@ -33,7 +33,7 @@ public final class ArmoryEquipmentService {
 
     public static Result perform(ServerPlayer player, ArmoryBlockEntity armory, String action, String entryId, CompoundTag operation) {
         var result = perform(new ArmoryTransaction(player, armory), action, entryId, operation, false);
-        if (!action.equals("craft") && ArmoryItemIdentity.isSuperbWarfareGun(result.stack())) {
+        if (!action.equals("craft") && ArmoryItemIdentity.kind(result.stack()) == ArmoryItemIdentity.Kind.GUN) {
             com.sighs.universalarmory.portable.Loadout.remapCarried(player, armory.inventoryId(), entryId, result.inventoryId(), result.stack());
         }
         return result;
@@ -65,13 +65,13 @@ public final class ArmoryEquipmentService {
             transaction.consume(ingredients(recipe, batches));
             String code = operation.getString("Code");
             if (!code.isBlank()) {
-                configure(result, decode(code), transaction, count.longValueExact(), new HashMap<>());
+                configure(result, code, transaction, count.longValueExact(), new HashMap<>());
             }
         } else if ((action.equals("reload") || action.equals("apply-code"))
                 && ArmoryItemIdentity.isSuperbWarfareGun(transaction.storage().prototype(entryId))) {
             result = transaction.storage().withdraw(entryId, 1);
             if (action.equals("reload")) SbwProfile.refill(result, transaction, portable);
-            else configure(result, decode(operation.getString("Code")), transaction, 1, new HashMap<>());
+            else configure(result, operation.getString("Code"), transaction, 1, new HashMap<>());
         } else {
             result = transaction.storage().withdraw(entryId, 1);
             IGun gun = IGun.getIGunOrNull(result);
@@ -113,7 +113,7 @@ public final class ArmoryEquipmentService {
                                     transaction.inventorySnapshot(), String.valueOf(removedId), 1);
                         }
                     }
-                    case "apply-code" -> configure(result, decode(operation.getString("Code")), transaction, 1, new HashMap<>());
+                    case "apply-code" -> configure(result, operation.getString("Code"), transaction, 1, new HashMap<>());
                     default -> throw new IllegalArgumentException("未知的军备操作");
                 }
                 returnExcessAmmo(result, transaction, 1);
@@ -165,14 +165,12 @@ public final class ArmoryEquipmentService {
         return recipe;
     }
 
-    private static com.sighs.universalarmory.template.GunTemplate decode(String code) {
-        if (code.isBlank() || code.length() > 65536) throw new IllegalArgumentException("无效的改枪码长度");
-        return GunTemplateCodecs.share().importCode(code);
-    }
-
-    private static void configure(ItemStack actual, com.sighs.universalarmory.template.GunTemplate template, ArmoryTransaction transaction,
+    private static void configure(ItemStack actual, String code, ArmoryTransaction transaction,
                                   long copies, Map<String, Long> reserved) {
-        var desired = GunTemplateCodecs.share().createPreviewStack(template);
+        if (code.isBlank() || code.length() > 65536) throw new IllegalArgumentException("无效的改枪码长度");
+        var codec = GunTemplateCodecs.armory();
+        var template = codec.importCode(code, actual);
+        var desired = codec.createPreviewStack(template, actual);
         if (ArmoryItemIdentity.isSuperbWarfareGun(actual)) {
             if (actual.getItem() != desired.getItem()) throw new IllegalArgumentException("SBW 改枪码型号不匹配");
             SuperbWarfareAttachmentAdapter.configure(actual, SuperbWarfareAttachmentAdapter.configuration(desired), true);
@@ -233,6 +231,7 @@ public final class ArmoryEquipmentService {
         if (display != null) {
             gun.setGunDisplayId(actual, display);
         }
+        SbwPerks.apply(actual, template.perks(), transaction, copies, transaction.portable());
         gun.setAttachmentLock(actual, target.hasAttachmentLock(desired));
         returnExcessAmmo(actual, transaction, copies);
     }

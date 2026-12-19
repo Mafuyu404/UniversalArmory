@@ -5,7 +5,7 @@
   "package": "com.sighs.universalarmory.mixin",
   "compatibilityLevel": "JAVA_17",
   "mixins": [
-    "PortableHandMixin", "PortableServerMixin", "PortableAmmoMixin", "PortableGunMixin", "PortableDrawMixin"
+    "PortableHandMixin", "PortableServerMixin", "PortableAmmoMixin", "PortableGunMixin", "PortableDrawMixin", "PerkAmmoMixin", "PerkBulletMixin", "PerkChamberMixin", "PerkScriptMixin", "PerkCollisionMixin", "PerkLootMixin", "PerkMeleeMixin", "PerkRateMixin", "PerkCoolingMixin"
   ],
   "client": [
     "PortableKeyboardMixin", "PortableMouseMixin", "PortableUseMixin"

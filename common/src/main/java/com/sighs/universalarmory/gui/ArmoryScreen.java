@@ -1120,13 +1120,15 @@ public final class ArmoryScreen extends ApricityScreen {
         if (text.isBlank() || text.length() > 65536) {
             throw new IllegalArgumentException("无效的改枪码长度");
         }
-        ItemStack stack = GunTemplateCodecs.share().createPreviewStack(GunTemplateCodecs.share().importCode(text.strip()));
+        var codec = GunTemplateCodecs.armory();
+        var template = codec.importCode(text.strip(), entry.stack());
+        ItemStack stack = codec.createPreviewStack(template, entry.stack());
         if (!java.util.Objects.equals(ArmoryItemIdentity.resourceId(stack), entry.resourceId())) {
             throw new IllegalArgumentException("改枪码型号与当前枪械不同，请从改枪码导入页预览其他枪械");
         }
         if (ArmoryItemIdentity.isSuperbWarfareGun(entry.stack())) {
             if (entry.stack().getItem() != stack.getItem()) throw new IllegalArgumentException("改枪码来源不同");
-            previewStack = com.sighs.universalarmory.template.ArmoryTemplateService.previewOn(entry.stack(), GunTemplateCodecs.share().importCode(text.strip()));
+            previewStack = com.sighs.universalarmory.template.ArmoryTemplateService.previewOn(entry.stack(), template);
         } else previewStack = stack;
         detailCodeDraft = text;
         renderPage();
@@ -2676,7 +2678,7 @@ public final class ArmoryScreen extends ApricityScreen {
         Element tags = node(section, "div", "ua-feature-tags", "");
         node(tags, "span", "ua-feature-tag", typeLabel(entry));
         boolean hasParts = false;
-        if (ArmoryItemIdentity.isSuperbWarfareGun(displayed)) {
+        if (ArmoryItemIdentity.isSuperbWarfareGun(displayed) || com.sighs.universalarmory.armory.TaczPerks.installed(displayed)) {
             for (var slot : AttachmentWorkspace.of(displayed).slots()) {
                 if (slot instanceof AttachmentWorkspace.Leveled perk && perk.pick() != null) {
                     var tag = node(tags, "span", "ua-feature-tag part", perk.summary());
@@ -2766,8 +2768,9 @@ public final class ArmoryScreen extends ApricityScreen {
             return;
         }
         double damage = data.getBulletData() == null ? 0 : data.getBulletData().getDamageAmount();
-        double damageWith = com.tacz.guns.util.AttachmentDataUtils.getDamageWithAttachment(shown.stack(), data);
-        int rpm = data.getRoundsPerMinute();
+        var stats = new WorkspaceStats(shown.stack(), data);
+        double damageWith = stats.get(WorkspaceStats.Metric.DAMAGE);
+        int rpm = (int)stats.get(WorkspaceStats.Metric.RPM);
         int magazine = com.tacz.guns.util.AttachmentDataUtils.getAmmoCountWithAttachment(shown.stack(), data);
         float weight = data.getWeight();
         double weightWith = com.tacz.guns.util.AttachmentDataUtils.getWightWithAttachment(shown.stack(), data);

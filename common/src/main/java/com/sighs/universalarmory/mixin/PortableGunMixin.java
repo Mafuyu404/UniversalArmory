@@ -13,6 +13,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(value = AbstractGunItem.class, remap = false)
 abstract class PortableGunMixin {
+    @Inject(method = "useInventoryAmmo", at = @At("RETURN"), cancellable = true)
+    private void ua$feed(ItemStack stack, CallbackInfoReturnable<Boolean> result) {
+        if (!result.getReturnValueZ() && com.sighs.universalarmory.armory.PerkRuntime.inventoryFeed(stack)) {
+            result.setReturnValue(true);
+        }
+    }
+
     @Inject(method = "canReload", at = @At("HEAD"), cancellable = true)
     private void portableReload(LivingEntity entity, ItemStack stack, CallbackInfoReturnable<Boolean> result) {
         if (!ArmedHand.active(entity)) return;

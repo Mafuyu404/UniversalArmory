@@ -74,7 +74,13 @@ final class CombatHud extends KitView {
         boolean percent = display != null && display.getAmmoCountStyle() == AmmoCountStyle.PERCENT;
         var icon = display == null ? null : count == 0 && display.getHudEmptyTexture() != null ? display.getHudEmptyTexture() : display.getHUDTexture();
         int heat = model != null && model.hasHeatData() ? Math.round(100f * gun.getHeatAmount(item) / Math.max(.001f, model.getHeatData().getHeatMax())) : -1;
-        String state = heat >= 0 && gun.isOverheatLocked(item) ? "过热" : op.getSynReloadState().getStateType().isReloading() ? "装填中" : op.getSynIsBolting() ? "循环中" : count == 0 ? "空" : "";
+        var bridge = item.getTagElement(com.sighs.universalarmory.armory.TaczPerks.TAG);
+        boolean locked = heat >= 0 && gun.isOverheatLocked(item);
+        if (heat < 0 && bridge != null && bridge.getCompound("GunData").contains("Heat")) {
+            heat = (int)Math.round(bridge.getCompound("GunData").getDouble("Heat"));
+            locked = bridge.getCompound("GunData").getBoolean("OverHeat");
+        }
+        String state = locked ? "过热" : op.getSynReloadState().getStateType().isReloading() ? "装填中" : op.getSynIsBolting() ? "循环中" : count == 0 ? "空" : "";
         return new Reading(percent && !direct ? level + "%" : Integer.toString(count), direct ? -1 : reserve, level,
                 switch (gun.getFireMode(item)) {
                     case SEMI -> "单发";

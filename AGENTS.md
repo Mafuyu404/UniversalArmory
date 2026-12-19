@@ -14,6 +14,12 @@
 - 发布逻辑仅放 `gradle/target-conventions/publish.gradle`，不要执行发布任务，除非用户要求。
 - 当前实现与支持矩阵只有 `forge-1.20.1`，不要把框架里的空 target 或未经构建的端口宣称为支持。
 
+## TaCZ 武器模组准入
+
+- `common/.../armory/PerkRules.java` 负责准入，`TaczPerks` 的运行时代理不再独自决定白名单。候选取同枪种 SBW 枪械的原生 `availablePerks` 并集；原生 SBW 枪械不应用 TaCZ 规则。军械库和便携武装共用 `SbwPerks`，服务端重新校验。旧配置允许保留原件和等级、拆卸或替换，不得把旧权限复制给新枪。
+- 规则在 `data/<命名空间>/universalarmory/perk_rules/*.json`。默认文件 `common/src/main/resources/data/universalarmory/universalarmory/perk_rules/defaults.json` 优先级 -100。按 `priority` 升序（省略为 0）、资源 ID、文件内顺序执行；同路径按数据包优先级替换。`aliases` 从 TaCZ 枪种映射到 SBW 枚举。`rules` 每条指定 `perks` 物品 ID 数组、`action`、可选的 `when`。`allow`/`deny` 在匹配时添加/移除；`require` 仅排除不匹配的候选；`select` 匹配则加入、不匹配则移除。条件间为且，数组内为或。支持 `guns`、`types`、`ammo`、`modes`、`bolts`、`feeds` 数组，`min_projectiles`、`max_projectiles`、`min_capacity`、`max_capacity`（含边界）及 `heat`、`energy`、`explosive`、`melee` 布尔条件。能量与热量按枪械自身能力判断，不使用代理附带的能力。
+- Forge 在登录和 `/reload` 后下发服务端规则，通道版本 4；不从客户端请求中读取准入规则。修改规则或同步协议时验证双端列表、改枪码、旧件拆卸和拒绝时库存不变。
+
 ## AutoJS 热调试
 
 - 运行时行为验证必须通过 AutoJS MCP 的热执行/热调试完成：先 `status` 确认可用 side 与引擎，再用 `eval_js` 注入短脚本、回读真实状态并形成可重复断言。

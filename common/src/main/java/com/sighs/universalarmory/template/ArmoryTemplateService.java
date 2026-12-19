@@ -13,19 +13,34 @@ public record ArmoryTemplateService(GunTemplateShareService tacz) implements Gun
         return ArmoryItemIdentity.isSuperbWarfareGun(stack) || tacz.supports(stack);
     }
     public GunTemplate exportTemplate(ItemStack stack, String name) {
-        if (!ArmoryItemIdentity.isSuperbWarfareGun(stack)) return tacz.exportTemplate(stack, name);
+        if (!ArmoryItemIdentity.isSuperbWarfareGun(stack)) {
+            var template = tacz.exportTemplate(stack, name);
+            var state = stack.getTagElement(com.sighs.universalarmory.armory.TaczPerks.TAG);
+            return state == null || !state.contains("Configuration") ? template : template.withPerks(state.getString("Configuration"));
+        }
         return GunTemplate.sbw(name, ArmoryItemIdentity.resourceId(stack), SuperbWarfareAttachmentAdapter.configuration(stack), SbwPerks.export(stack));
     }
     public String exportCode(ItemStack stack, String name) { return exportCode(exportTemplate(stack, name)); }
     public String exportCode(GunTemplate template) {
-        if (template.variants() == null) return tacz.exportCode(template);
+        if (template.variants() == null) {
+            String base = tacz.exportCode(template);
+            return template.perks() == null ? base : "UAT3:" + base.substring(5) + "|" + template.perks();
+        }
         StringBuilder code = new StringBuilder(template.perks() == null ? "UAS1:" : "UAS2:").append(template.getGunId());
         new TreeMap<>(template.variants()).forEach((id, value) -> code.append(';').append(id).append('=').append(value));
         if (template.perks() != null) code.append('|').append(template.perks());
         return code.toString();
     }
-    public GunTemplate importCode(String code) {
+    public GunTemplate importCode(String code) { return importCode(code, ItemStack.EMPTY); }
+    public GunTemplate importCode(String code, ItemStack original) {
         String text = code.strip();
+        if (text.startsWith("UAT3:")) {
+            int split = text.indexOf('|');
+            if (split < 6 || text.length() - split > 1024 || text.length() > 65536) throw new IllegalArgumentException("TaCZ 模组字段错误");
+            var template = tacz.importCode("UAT2:" + text.substring(5, split)).withPerks(text.substring(split + 1));
+            createPreviewStack(template, original);
+            return template;
+        }
         boolean full = text.startsWith("UAS2:");
         if (!full && !text.startsWith("UAS1:")) return tacz.importCode(text);
         if (text.length() > 1024) throw new IllegalArgumentException("SBW 改枪码过长");
@@ -53,8 +68,19 @@ public record ArmoryTemplateService(GunTemplateShareService tacz) implements Gun
         SbwPerks.apply(copy, template.perks(), null, 1, false);
         return copy;
     }
-    public ItemStack createPreviewStack(GunTemplate template) {
-        if (template.variants() == null) return tacz.createPreviewStack(template);
+    public ItemStack createPreviewStack(GunTemplate template) { return createPreviewStack(template, ItemStack.EMPTY); }
+    public ItemStack createPreviewStack(GunTemplate template, ItemStack original) {
+        if (template.variants() == null) {
+            var preview = tacz.createPreviewStack(template);
+            if (!original.isEmpty() && original.getItem() == preview.getItem()
+                    && template.getGunId().equals(ArmoryItemIdentity.resourceId(original))) {
+                var key = com.sighs.universalarmory.armory.TaczPerks.TAG;
+                var previous = original.getTagElement(key);
+                if (previous != null) preview.getOrCreateTag().put(key, previous.copy());
+            }
+            SbwPerks.apply(preview, template.perks(), null, 1, false);
+            return preview;
+        }
         var item = ForgeRegistries.ITEMS.getValue(template.getGunId());
         if (item == null) throw new IllegalArgumentException("未安装 SBW 或找不到该型号");
         return previewOn(new ItemStack(item), template);

@@ -59,7 +59,7 @@ final class PortableInventory {
         view.put("Entries", list);
         var gun = storage.prototype(focus);
         if (ArmoryItemIdentity.kind(gun) != ArmoryItemIdentity.Kind.GUN) return;
-        if (ArmoryItemIdentity.isSuperbWarfareGun(gun)) SbwPerks.counts(view, storage, List.of());
+        if (TaczPerks.enabled()) SbwPerks.counts(view, storage, List.of());
         view.putString("Focus", focus);
         view.put("Gun", gun.save(new CompoundTag()));
         view.putBoolean("Busy", storage.busy(focus));

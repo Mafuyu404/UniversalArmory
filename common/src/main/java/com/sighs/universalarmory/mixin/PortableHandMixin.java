@@ -16,7 +16,7 @@ abstract class PortableHandMixin {
     private void portableRead(EquipmentSlot slot, CallbackInfoReturnable<ItemStack> result) {
         if (slot != EquipmentSlot.MAINHAND) return;
         Player player = (Player)(Object)this;
-        ItemStack actual = player.level().isClientSide ? com.sighs.universalarmory.armory.PreviewHand.get(player) : null;
+        ItemStack actual = com.sighs.universalarmory.armory.PreviewHand.get(player);
         if (actual == null) actual = ArmedHand.get(player);
         if (actual != null) result.setReturnValue(actual);
     }

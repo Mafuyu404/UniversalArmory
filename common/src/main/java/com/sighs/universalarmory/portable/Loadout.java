@@ -40,7 +40,9 @@ public final class Loadout {
         return !item.isEmpty() && !(item.getItem() instanceof PortableItem) && ArmoryItemIdentity.kind(item) == ArmoryItemIdentity.Kind.OTHER;
     }
     public static String fingerprint(ItemStack item) {
-        return UUID.nameUUIDFromBytes(ArmoryItemIdentity.key(item).getBytes(StandardCharsets.UTF_8)).toString();
+        String key = IGun.getIGunOrNull(item) == null ? ArmoryItemIdentity.key(item)
+                : com.sighs.universalarmory.template.GunConfigurationKey.of(item);
+        return UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)).toString();
     }
     static int locate(ServerPlayer player, CompoundTag ref) {
         int slot = ref.getInt("Slot");

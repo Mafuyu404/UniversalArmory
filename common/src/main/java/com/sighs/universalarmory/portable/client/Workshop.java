@@ -60,14 +60,14 @@ final class Workshop {
         d.button(tools, "导入配置码", () -> {
             String code = ui.mc.keyboardHandler.getClipboard().strip();
             if (code.isBlank() || code.length() > 65536) throw new IllegalArgumentException("剪贴板中的配置码无效");
-            var codec = GunTemplateCodecs.share();
-            var template = codec.importCode(code);
+            var codec = GunTemplateCodecs.armory();
+            var template = codec.importCode(code, original);
             var preview = com.sighs.universalarmory.armory.ArmoryItemIdentity.isSuperbWarfareGun(original)
                     ? com.sighs.universalarmory.template.ArmoryTemplateService.previewOn(original, template)
-                    : codec.createPreviewStack(template);
+                    : codec.createPreviewStack(template, original);
             if (preview.getItem() != original.getItem() || !entry.resourceId().equals(KitView.gun(preview).resourceId()))
                 throw new IllegalArgumentException("配置码与当前型号不匹配");
-            confirm(preview, "剪贴板配置");
+            confirmCode(code, "剪贴板配置");
         }).setDisabled(locked);
         var selected = ui.draftState == ui.state && ui.perkDraft != null ? ui.perkDraft : original;
         favorite(tools, selected, false);
@@ -131,7 +131,9 @@ final class Workshop {
     }
 
     private void confirm(ItemStack candidate, String title) {
-        String code = GunTemplateCodecs.share().exportCode(candidate, "portable");
+        confirmCode(GunTemplateCodecs.share().exportCode(candidate, "portable"), title);
+    }
+    private void confirmCode(String code, String title) {
         String focus = ui.focus;
         ui.ask("应用「" + title + "」到 " + entry.name() + "？", () -> {
             if (!focus.equals(ui.focus)) throw new IllegalArgumentException("库存已变化，请重新选择");

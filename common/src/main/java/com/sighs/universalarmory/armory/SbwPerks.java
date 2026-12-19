@@ -58,7 +58,7 @@ public final class SbwPerks {
         try { return type(call(stack.getItem(), "getPerk")).label; }
         catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) { return "武器模组"; }
     }
-    private static ResourceLocation id(Object perk) throws ReflectiveOperationException {
+    static ResourceLocation id(Object perk) throws ReflectiveOperationException {
         Object supplier = call(perk, "getItem");
         if (!(supplier instanceof Supplier<?> s) || !(s.get() instanceof Item item) || call(item, "getPerk") != perk)
             throw new IllegalArgumentException("模组没有对应物品");
@@ -66,11 +66,13 @@ public final class SbwPerks {
     }
     private static final class Access {
         final Object data, perks;
+        final TaczPerks bridge;
         final Class<?> perkClass, typeClass;
         Access(ItemStack gun) throws ReflectiveOperationException {
             var loader = gun.getItem().getClass().getClassLoader();
             var cls = loader.loadClass(BASE + "data.gun.GunData");
-            data = cls.getMethod("from", ItemStack.class).invoke(null, gun);
+            bridge = ArmoryItemIdentity.isSuperbWarfareGun(gun) ? null : new TaczPerks(gun);
+            data = bridge == null ? cls.getMethod("from", ItemStack.class).invoke(null, gun) : bridge.data;
             perks = cls.getField("perk").get(data);
             perkClass = loader.loadClass(BASE + "perk.Perk");
             typeClass = loader.loadClass(BASE + "perk.Perk$Type");
@@ -91,7 +93,14 @@ public final class SbwPerks {
                 }
                 choices.put(t, new ArrayList<>());
             }
-            for (Object perk : (List<?>)call(data, "availablePerks")) {
+            if (bridge != null) {
+                for (var key : PerkRules.current().choices(bridge)) {
+                    var item = ForgeRegistries.ITEMS.getValue(key);
+                    if (item == null || !isItem(new ItemStack(item))) continue;
+                    var perk = call(item, "getPerk");
+                    if (key.equals(id(perk))) choices.get(type(perk)).add(key);
+                }
+            } else for (Object perk : (List<?>)call(data, "availablePerks")) {
                 if (perk == null || call(perk, "getItem") == null) continue;
                 var ids = choices.get(type(perk));
                 var key = id(perk);
@@ -137,7 +146,8 @@ public final class SbwPerks {
                 String[] pair = field.split("@", -1);
                 if (pair.length != 2 || !pair[1].matches("[0-9]{1,2}")) throw new IllegalArgumentException("模组格式错误");
                 Pick pick = new Pick(ResourceLocation.tryParse(pair[0]), Integer.parseInt(pair[1]));
-                if (!before.choices.get(t).contains(pick.item)) throw new IllegalArgumentException(t.label + "不兼容");
+                if (!before.choices.get(t).contains(pick.item) && !pick.equals(before.picks.get(t)))
+                    throw new IllegalArgumentException(t.label + "与当前枪械不兼容：" + pick.item);
                 next.put(t, pick);
             }
             var target = new State(before.total, next, before.choices);
@@ -152,12 +162,17 @@ public final class SbwPerks {
                 }
                 if (pick == null) continue;
                 Object perk = call(pick.stack().getItem(), "getPerk");
-                if (type(perk) != t || !(boolean)access.data.getClass().getMethod("canApplyPerk", access.perkClass).invoke(access.data, perk))
+                if (type(perk) != t || access.bridge == null && !(boolean)access.data.getClass().getMethod("canApplyPerk", access.perkClass).invoke(access.data, perk))
                     throw new IllegalArgumentException("模组与目标不兼容");
                 if (tx != null && swap) consume(tx, pick.stack(), copies, portable);
                 access.perks.getClass().getMethod("set", access.perkClass, short.class).invoke(access.perks, perk, (short)pick.level);
             }
-            call(access.data, "save");
+            if (access.bridge == null) call(access.data, "save");
+            else {
+                access.bridge.save();
+                gun.getOrCreateTagElement(TaczPerks.TAG).putString("Configuration", target.code());
+                PerkRuntime.resetSpeed(gun);
+            }
             if (!read(gun).picks.equals(next)) throw new IllegalArgumentException("模组写入校验失败");
         } catch (ReflectiveOperationException | LinkageError failure) { throw new IllegalArgumentException("SBW 模组不可用", failure); }
     }

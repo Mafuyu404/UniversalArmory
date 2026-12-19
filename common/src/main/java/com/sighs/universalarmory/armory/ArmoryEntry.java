@@ -123,7 +123,14 @@ public record ArmoryEntry(String key, ItemStack stack, BigInteger quantity,
                 return 0;
             }
         }
-        if (kind() == ArmoryItemIdentity.Kind.GUN) return AttachmentUtils.getAllAttachmentIds(stack).size();
+        if (kind() == ArmoryItemIdentity.Kind.GUN) {
+            int count = AttachmentUtils.getAllAttachmentIds(stack).size();
+            if (TaczPerks.installed(stack)) {
+                try { count += SbwPerks.read(stack).picks().size(); }
+                catch (IllegalArgumentException unavailable) { /* Still show physical attachments. */ }
+            }
+            return count;
+        }
         return 0;
     }
 

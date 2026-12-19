@@ -60,8 +60,15 @@ public record AttachmentWorkspace(List<Slot> slots, String notice) {
             }
         }
         GunEntry gun = new GunEntry(0, shown);
-        return new AttachmentWorkspace(gun.getSupportedSlotTypes().stream()
-                .<Slot>map(type -> new Physical(type, gun.getSlot(type).getEffectiveId())).toList(),
-                "该枪械没有可改装槽位。");
+        var slots = new java.util.ArrayList<Slot>();
+        for (var type : gun.getSupportedSlotTypes()) slots.add(new Physical(type, gun.getSlot(type).getEffectiveId()));
+        if (com.sighs.universalarmory.armory.TaczPerks.enabled() && com.tacz.guns.api.item.IGun.getIGunOrNull(shown) != null) {
+            try {
+                var state = com.sighs.universalarmory.armory.SbwPerks.read(shown);
+                for (var type : state.choices().keySet())
+                    if (!state.choices().get(type).isEmpty() || state.picks().containsKey(type)) slots.add(new Leveled(type, state));
+            } catch (IllegalArgumentException unavailable) { return new AttachmentWorkspace(slots, unavailable.getMessage()); }
+        }
+        return new AttachmentWorkspace(slots, "该枪械没有可改装槽位。");
     }
 }

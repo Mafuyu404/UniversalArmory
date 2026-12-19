@@ -60,6 +60,13 @@ final class WorkspaceStats {
         values.put(Metric.DAMAGE, AttachmentDataUtils.getDamageWithAttachment(stack, data));
         values.put(Metric.CAPACITY, (double) AttachmentDataUtils.getAmmoCountWithAttachment(stack, data));
         values.put(Metric.RPM, (double) data.getRoundsPerMinute());
+        if (com.sighs.universalarmory.armory.TaczPerks.installed(stack)) {
+            com.sighs.universalarmory.armory.PerkRuntime.modify(stack, cache);
+            var damage = cache.getCache(com.tacz.guns.api.GunProperties.DAMAGE);
+            if (damage != null && !damage.isEmpty()) values.put(Metric.DAMAGE, (double)damage.getFirst().getDamage());
+            var rpm = cache.getCache(com.tacz.guns.api.GunProperties.ROUNDS_PER_MINUTE);
+            if (rpm != null) values.put(Metric.RPM, rpm.doubleValue());
+        }
     }
 
     private static double evaluated(ParameterizedCache<Float> value) {

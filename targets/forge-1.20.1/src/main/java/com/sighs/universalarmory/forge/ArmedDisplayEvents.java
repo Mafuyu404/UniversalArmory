@@ -21,7 +21,13 @@ public final class ArmedDisplayEvents {
         PortableClient.tick();
         ArmedDisplay.update();
     }
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void view(net.minecraftforge.client.event.ViewportEvent.ComputeFov event) {
+        com.sighs.universalarmory.armory.PerkView.update(event);
+    }
     @SubscribeEvent public static void disconnected(ClientPlayerNetworkEvent.LoggingOut event) {
+        com.sighs.universalarmory.armory.PerkView.reset();
+        com.sighs.universalarmory.armory.PerkRules.disconnect();
         PortableClient.reset();
         ArmedDisplay.close();
     }

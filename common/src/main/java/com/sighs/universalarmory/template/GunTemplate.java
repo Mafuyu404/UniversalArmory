@@ -30,6 +30,11 @@ public final class GunTemplate {
 
     private String perks;
     public String perks() { return perks; }
+    GunTemplate withPerks(String code) {
+        var copy = new GunTemplate(templateName, gunId, displayId, attachmentLocked, attachments, variants);
+        copy.perks = code;
+        return copy;
+    }
 
     static GunTemplate sbw(String name, ResourceLocation gunId, Map<String, Integer> variants, String perks) {
         var template = new GunTemplate(name, gunId, null, false, Map.of(), Map.copyOf(variants));

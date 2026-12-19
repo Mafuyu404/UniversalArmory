@@ -18,6 +18,7 @@ public final class FavoriteStackCodec {
         return AttachmentUtils.isGun(stack) || AttachmentUtils.isAttachment(stack)
                 || stack != null && !stack.isEmpty() && (com.tacz.guns.api.item.IAmmo.getIAmmoOrNull(stack) != null
                 || com.sighs.universalarmory.armory.ArmoryItemIdentity.isSuperbWarfareGun(stack)
+                || com.sighs.universalarmory.armory.SbwPerks.isItem(stack)
                 || com.sighs.universalarmory.armory.ArmoryItemIdentity.isSuperbWarfareAmmo(stack));
     }
 

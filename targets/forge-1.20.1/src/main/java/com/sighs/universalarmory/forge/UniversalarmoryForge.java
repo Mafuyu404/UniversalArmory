@@ -50,6 +50,15 @@ public final class UniversalarmoryForge implements ArmoryPlatform {
 
     private void commonSetup(FMLCommonSetupEvent event) {
         ForgeArmoryNetwork.register();
+        if (com.sighs.universalarmory.armory.TaczPerks.enabled()) {
+            var events = net.minecraftforge.common.MinecraftForge.EVENT_BUS;
+            events.register(com.sighs.universalarmory.armory.PerkRuntime.class);
+            events.addListener((net.minecraftforge.event.AddReloadListenerEvent reload) ->
+                    reload.addListener(new com.sighs.universalarmory.armory.PerkRules()));
+            events.addListener(ForgeArmoryNetwork::syncRules);
+            events.addGenericListener(net.minecraft.world.item.ItemStack.class,
+                    com.sighs.universalarmory.armory.PerkEnergy::attach);
+        }
     }
 
     @Override

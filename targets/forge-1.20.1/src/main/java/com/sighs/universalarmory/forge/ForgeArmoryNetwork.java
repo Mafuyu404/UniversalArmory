@@ -14,7 +14,8 @@ import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public final class ForgeArmoryNetwork {
-    private static final String VERSION = "3";
+    private static final String VERSION = "4";
+    private record Rules(String json) {}
 
     private record PortableRequest(CompoundTag message) { }
     private record PortableResponse(CompoundTag message) { }
@@ -76,6 +77,18 @@ public final class ForgeArmoryNetwork {
                     com.sighs.universalarmory.portable.client.PortableClient.accept(packet.message);
                     context.get().setPacketHandled(true);
                 }).add();
+        CHANNEL.messageBuilder(Rules.class, 5, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder((packet, buffer) -> buffer.writeUtf(packet.json, com.sighs.universalarmory.armory.PerkRules.MAX_BYTES))
+                .decoder(buffer -> new Rules(buffer.readUtf(com.sighs.universalarmory.armory.PerkRules.MAX_BYTES)))
+                .consumerMainThread((packet, context) -> {
+                    com.sighs.universalarmory.armory.PerkRules.receive(packet.json);
+                    context.get().setPacketHandled(true);
+                }).add();
+    }
+
+    static void syncRules(net.minecraftforge.event.OnDatapackSyncEvent event) {
+        var packet = new Rules(com.sighs.universalarmory.armory.PerkRules.snapshot());
+        for (var player : event.getPlayers()) CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet);
     }
 
     public static void open(ServerPlayer player, BlockPos pos) {

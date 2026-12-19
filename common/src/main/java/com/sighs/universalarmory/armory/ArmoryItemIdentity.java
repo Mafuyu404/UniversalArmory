@@ -16,7 +16,9 @@ public final class ArmoryItemIdentity {
 
     public static String key(ItemStack stack) {
         if (IGun.getIGunOrNull(stack) != null) {
-            return GunConfigurationKey.of(stack);
+            var state = stack.getTagElement(TaczPerks.TAG);
+            String key = GunConfigurationKey.of(stack);
+            return state == null ? key : key + "|" + state.getCompound("GunData");
         }
         ItemStack normalized = stack.copy();
         normalized.setCount(1);

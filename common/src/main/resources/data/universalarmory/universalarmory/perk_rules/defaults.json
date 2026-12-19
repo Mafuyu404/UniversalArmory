@@ -1,0 +1,53 @@
+{
+  "priority": -100,
+  "aliases": {
+    "pistol": "HANDGUN",
+    "mg": "MACHINE_GUN",
+    "rpg": "DIRECT_LAUNCHER"
+  },
+  "rules": [
+    {
+      "action": "select",
+      "perks": ["superbwarfare:powerful_cooler"],
+      "when": {"heat": true}
+    },
+    {
+      "action": "select",
+      "perks": ["superbwarfare:regeneration"],
+      "when": {"energy": true}
+    },
+    {
+      "action": "select",
+      "perks": ["superbwarfare:micro_missile"],
+      "when": {"explosive": true}
+    },
+    {
+      "action": "select",
+      "perks": ["superbwarfare:one_two_punch"],
+      "when": {"min_projectiles": 2, "melee": true}
+    },
+    {
+      "action": "require",
+      "perks": ["superbwarfare:turbo_charger"],
+      "when": {"modes": ["auto"], "bolts": ["open_bolt", "closed_bolt"]}
+    },
+    {
+      "action": "require",
+      "perks": ["superbwarfare:eager_edge", "superbwarfare:cast_no_shadows"],
+      "when": {"melee": true}
+    },
+    {
+      "action": "require",
+      "perks": [
+        "superbwarfare:backpack_linked_magazine", "superbwarfare:high_impact_reserves",
+        "superbwarfare:heal_clip", "superbwarfare:kill_clip", "superbwarfare:desperado",
+        "superbwarfare:magnificent_howl", "superbwarfare:subsistence", "superbwarfare:fourth_times_charm"
+      ],
+      "when": {"feeds": ["magazine", "manual"], "min_capacity": 1}
+    },
+    {
+      "action": "deny",
+      "perks": ["superbwarfare:longer_wire", "superbwarfare:volt_overload", "superbwarfare:cupid_arrow"]
+    }
+  ]
+}
