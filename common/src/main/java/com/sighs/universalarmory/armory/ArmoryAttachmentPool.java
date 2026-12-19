@@ -1,13 +1,11 @@
 package com.sighs.universalarmory.armory;
 
-import com.sighs.universalarmory.gui.util.AttachmentUtils;
 import com.sighs.universalarmory.util.PlainText;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.item.IAttachment;
 import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.api.item.attachment.AttachmentType;
 import com.tacz.guns.api.item.builder.AttachmentItemBuilder;
-import com.tacz.guns.item.AttachmentItem;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.resources.ResourceLocation;
@@ -152,6 +150,7 @@ public final class ArmoryAttachmentPool {
                 continue;
             }
             ItemStack attachment = gun.getAttachment(gunStack, type);
+            if (TaczFittings.virtual(attachment)) continue;
             IAttachment item = IAttachment.getIAttachmentOrNull(attachment);
             if (item == null) {
                 continue;
@@ -187,6 +186,7 @@ public final class ArmoryAttachmentPool {
                 continue;
             }
             ItemStack attachment = gun.getAttachment(gunStack, type);
+            if (TaczFittings.virtual(attachment)) continue;
             IAttachment item = IAttachment.getIAttachmentOrNull(attachment);
             if (item != null && id.equals(String.valueOf(item.getAttachmentId(attachment)))) {
                 return new Installed(type, attachment.copy());
@@ -213,16 +213,18 @@ public final class ArmoryAttachmentPool {
             if (type == AttachmentType.NONE) {
                 continue;
             }
-            for (ItemStack candidate : AttachmentItem.fillItemCategory(type)) {
-                if (candidate.isEmpty() || !AttachmentUtils.canAttach(target, candidate)) {
-                    continue;
-                }
+            for (ItemStack candidate : TaczFittings.candidates(target, type)) {
                 IAttachment attachment = IAttachment.getIAttachmentOrNull(candidate);
                 if (attachment == null) {
                     continue;
                 }
                 String id = String.valueOf(attachment.getAttachmentId(candidate));
                 if (!seen.add(id)) {
+                    continue;
+                }
+                if (TaczFittings.virtual(candidate)) {
+                    boolean installed = attachment.getAttachmentId(candidate).equals(IGun.getIGunOrNull(target).getAttachmentId(target, type));
+                    result.add(new Option(id, type.name(), 0, 0, 1, 0, 5, false, "", "原厂件", installed, List.of()));
                     continue;
                 }
                 long occupied = occupied(access.storage(), inventory, id);
@@ -318,6 +320,7 @@ public final class ArmoryAttachmentPool {
                 continue;
             }
             ItemStack attachment = gun.getAttachment(gunStack, type);
+            if (TaczFittings.virtual(attachment)) continue;
             IAttachment item = IAttachment.getIAttachmentOrNull(attachment);
             if (item != null && id.equals(String.valueOf(item.getAttachmentId(attachment)))) {
                 result++;

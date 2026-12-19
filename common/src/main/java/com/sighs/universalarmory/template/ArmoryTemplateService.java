@@ -24,7 +24,8 @@ public record ArmoryTemplateService(GunTemplateShareService tacz) implements Gun
     public String exportCode(GunTemplate template) {
         if (template.variants() == null) {
             String base = tacz.exportCode(template);
-            return template.perks() == null ? base : "UAT3:" + base.substring(5) + "|" + template.perks();
+            if (template.perks() == null) return base;
+            return (base.startsWith("UAT4:") ? base : "UAT3:" + base.substring(5)) + "|" + template.perks();
         }
         StringBuilder code = new StringBuilder(template.perks() == null ? "UAS1:" : "UAS2:").append(template.getGunId());
         new TreeMap<>(template.variants()).forEach((id, value) -> code.append(';').append(id).append('=').append(value));
@@ -34,10 +35,13 @@ public record ArmoryTemplateService(GunTemplateShareService tacz) implements Gun
     public GunTemplate importCode(String code) { return importCode(code, ItemStack.EMPTY); }
     public GunTemplate importCode(String code, ItemStack original) {
         String text = code.strip();
-        if (text.startsWith("UAT3:")) {
+        if (text.startsWith("UAT3:") || text.startsWith("UAT4:")) {
             int split = text.indexOf('|');
-            if (split < 6 || text.length() - split > 1024 || text.length() > 65536) throw new IllegalArgumentException("TaCZ 模组字段错误");
-            var template = tacz.importCode("UAT2:" + text.substring(5, split)).withPerks(text.substring(split + 1));
+            boolean extended = text.startsWith("UAT4:");
+            if (text.length() > 65536 || (split < 0 ? !extended : split < 6 || text.length() - split > 1024))
+                throw new IllegalArgumentException("TaCZ 模组字段错误");
+            var template = split < 0 ? tacz.importCode(text) : tacz.importCode((extended ? "UAT4:" : "UAT2:")
+                    + text.substring(5, split)).withPerks(text.substring(split + 1));
             createPreviewStack(template, original);
             return template;
         }

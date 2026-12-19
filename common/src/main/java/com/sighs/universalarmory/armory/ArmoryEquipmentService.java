@@ -106,12 +106,8 @@ public final class ArmoryEquipmentService {
                         if (removed.isEmpty()) {
                             throw new IllegalArgumentException("该槽位没有可拆卸配件");
                         }
-                        ResourceLocation removedId = attachmentId(removed);
                         gun.unloadAttachment(result, type);
-                        if (removedId != null) {
-                            ArmoryAttachmentPool.ensureUnlock(transaction.storage(),
-                                    transaction.inventorySnapshot(), String.valueOf(removedId), 1);
-                        }
+                        returnToPool(removed, transaction, 1);
                     }
                     case "apply-code" -> configure(result, operation.getString("Code"), transaction, 1, new HashMap<>());
                     default -> throw new IllegalArgumentException("未知的军备操作");
@@ -191,7 +187,11 @@ public final class ArmoryEquipmentService {
             }
             ItemStack old = gun.getAttachment(actual, type);
             ItemStack replacement = target.getAttachment(desired, type);
-            if (Objects.equals(attachmentId(old), attachmentId(replacement))) {
+            var setting = template.fittings().get(type);
+            TaczFittings.adapter(actual, type, setting);
+            if (Objects.equals(attachmentId(old), attachmentId(replacement))
+                    && TaczFittings.virtual(old) == TaczFittings.virtual(replacement)) {
+                TaczFittings.updateVariant(actual, type, old, setting);
                 continue;
             }
             if (!old.isEmpty()) {
@@ -207,6 +207,10 @@ public final class ArmoryEquipmentService {
             }
             if (!gun.allowAttachmentType(actual, type) || !gun.allowAttachment(actual, replacement)) {
                 throw new IllegalArgumentException("配件与枪械不兼容：" + id);
+            }
+            if (TaczFittings.virtual(replacement)) {
+                gun.installAttachment(actual, replacement);
+                continue;
             }
             String key = String.valueOf(id);
             long used = reserved.getOrDefault(key, 0L);
@@ -258,7 +262,11 @@ public final class ArmoryEquipmentService {
         }
         String recipe = operation.getString("Recipe");
         String source = operation.getString("Source");
-        if (!recipe.isBlank()) {
+        if ((source.isBlank() || "auto".equals(source)) && recipe.isBlank() && TaczFittings.mark(target, type, replacement)) {
+            installUnlocked(target, replacement, type, transaction, 1);
+        } else if (TaczFittings.builtin(id)) {
+            throw new IllegalArgumentException("该原厂件不适用于当前枪械");
+        } else if (!recipe.isBlank()) {
             craftAndInstall(target, replacement, type, id, transaction, recipe);
         } else if (!source.isBlank() && !"auto".equals(source)) {
             installFromSource(target, replacement, type, id, transaction, source, targetEntryId);
@@ -411,6 +419,7 @@ public final class ArmoryEquipmentService {
     }
 
     private static void returnToPool(ItemStack attachment, ArmoryTransaction transaction, long copies) {
+        if (TaczFittings.virtual(attachment)) return;
         ResourceLocation id = attachmentId(attachment);
         if (id != null) {
             ArmoryAttachmentPool.ensureUnlock(transaction.storage(),

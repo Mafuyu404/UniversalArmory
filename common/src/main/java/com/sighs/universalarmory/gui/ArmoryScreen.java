@@ -816,6 +816,21 @@ public final class ArmoryScreen extends ApricityScreen {
         var physical = (AttachmentWorkspace.Physical) slots.get(attachmentSlot);
         AttachmentType type = physical.type();
         IGun gun = IGun.getIGunOrNull(shown);
+        var groups = physical.fittings(shown);
+        if (!groups.isEmpty()) {
+            var bar = node(panel, "div", "ua-perk-bar", "");
+            for (var group : groups) {
+                node(bar, "span", "ua-anno", group.label());
+                var picker = node(bar, "select", "form-select", "");
+                picker.setAttribute("style", "width: 180px; height: 28px");
+                for (var choice : group.choices()) option(picker, String.valueOf(choice.id()), group.name(choice));
+                group.choices().stream().filter(c -> c.selected()).findFirst().ifPresent(c -> picker.setValue(String.valueOf(c.id())));
+                picker.setDisabled(equipmentPending);
+                picker.addEventListener("change", event -> group.choices().stream()
+                        .filter(c -> !c.selected() && String.valueOf(c.id()).equals(picker.getValue()))
+                        .findFirst().ifPresent(c -> pinPreview(entry, c.preview())));
+            }
+        }
         List<ItemStack> compatible = physical.candidates(shown).stream()
                 .sorted(java.util.Comparator.comparing(this::plainName)).toList();
         Element metric = node(searchRow, "select", "form-select ua-picker", "");
@@ -899,7 +914,8 @@ public final class ArmoryScreen extends ApricityScreen {
             boolean installedHere = id.equals(currentId);
             Element state = node(main, "span", "ua-attach-state"
                     + (option == null ? "" : " ua-state-" + option.state()), "");
-            state.setTextContent(attachmentStateLabel(option, installedHere));
+            state.setTextContent(com.sighs.universalarmory.armory.TaczFittings.virtual(candidate)
+                    ? installedHere ? "原厂件 · 已装" : "原厂件 · 免费" : attachmentStateLabel(option, installedHere));
             boolean locked = gun.hasAttachmentLock(shown) || entry.attachmentLocked();
             boolean canOperate = owns(entry) && !locked && !equipmentPending;
             String hint;
@@ -1620,6 +1636,7 @@ public final class ArmoryScreen extends ApricityScreen {
             case "rifle" -> "突击步枪";
             case "smg" -> "冲锋枪";
             case "sniper" -> "狙击步枪";
+            case "dmr" -> "精确射手步枪";
             case "shotgun" -> "霰弹枪";
             case "mg" -> "机枪";
             case "pistol" -> "手枪";
@@ -2955,7 +2972,7 @@ public final class ArmoryScreen extends ApricityScreen {
         Element leftBody = panelBody(left);
         node(leftBody, "p", "ua-dialog-hint", "支持单条改枪码。解析只生成预览，不会直接生成物品。");
         Element input = node(leftBody, "textarea", "form-textarea", "");
-        input.setAttribute("placeholder", "TaCZ：UAT2:... 或 SBW：UAS2:...（兼容 UAS1）");
+        input.setAttribute("placeholder", "TaCZ：UAT2 / UAT3 / UAT4，SBW：UAS1 / UAS2");
         input.setValue(importDraft);
         input.addEventListener("input", event -> {
             importDraft = input.getValue();

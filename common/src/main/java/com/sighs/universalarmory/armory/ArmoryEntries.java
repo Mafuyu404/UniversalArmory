@@ -67,12 +67,18 @@ public final class ArmoryEntries {
 
     public static List<ArmoryEntry> catalogue() {
         List<ItemStack> stacks = new ArrayList<>();
-        TimelessAPI.getAllCommonGunIndex().forEach(entry -> stacks.add(GunTemplateCodecs.share().createPreviewStack(
-                new GunTemplate("catalogue", entry.getKey(), entry.getValue().getPojo().getDisplay(), false, Map.of()))));
+        TimelessAPI.getAllCommonGunIndex().forEach(entry -> {
+            var stack = GunTemplateCodecs.share().createPreviewStack(
+                    new GunTemplate("catalogue", entry.getKey(), entry.getValue().getPojo().getDisplay(), false, Map.of()));
+            TaczFittings.defaults(stack);
+            stacks.add(stack);
+        });
         TimelessAPI.getAllCommonAmmoIndex().forEach(entry -> stacks.add(
                 AmmoItemBuilder.create().setId(entry.getKey()).setCount(1).build()));
-        TimelessAPI.getAllCommonAttachmentIndex().forEach(entry -> stacks.add(
-                AttachmentItemBuilder.create().setId(entry.getKey()).setCount(1).build()));
+        TimelessAPI.getAllCommonAttachmentIndex().forEach(entry -> {
+            if (!TaczFittings.builtin(entry.getKey())) stacks.add(
+                    AttachmentItemBuilder.create().setId(entry.getKey()).setCount(1).build());
+        });
         if (net.minecraftforge.fml.ModList.get().isLoaded("superbwarfare")) {
             net.minecraftforge.registries.ForgeRegistries.ITEMS.getEntries().forEach(entry -> {
                 ItemStack stack = new ItemStack(entry.getValue());

@@ -1,5 +1,6 @@
 package com.sighs.universalarmory.template;
 
+import com.sighs.universalarmory.armory.TaczFittings;
 import com.sighs.universalarmory.gui.util.AttachmentUtils;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.item.IGun;
@@ -79,7 +80,7 @@ public final class NbtGunTemplateShareService implements GunTemplateShareService
                 gun.getGunDisplayId(gunStack),
                 gun.hasAttachmentLock(gunStack),
                 attachments
-        );
+        ).withFittings(TaczFittings.settings(gunStack));
     }
 
     @Override
@@ -126,8 +127,20 @@ public final class NbtGunTemplateShareService implements GunTemplateShareService
                     writeResourceLocation(data, attachmentId);
                 }
             }
+            boolean extended = !template.fittings().isEmpty();
+            if (extended) for (var slot : ENCODED_ATTACHMENT_ORDER) {
+                var setting = template.fittings().get(slot);
+                if (setting == null) {
+                    data.writeByte(0);
+                    continue;
+                }
+                data.writeByte((setting.virtual() ? 1 : 0) | (setting.adapter() != null ? 2 : 0)
+                        | (setting.variant() != null ? 4 : 0));
+                if (setting.adapter() != null) writeResourceLocation(data, setting.adapter());
+                if (setting.variant() != null) writeResourceLocation(data, setting.variant());
+            }
             data.flush();
-            return CODE_PREFIX + Base64.getUrlEncoder().withoutPadding().encodeToString(output.toByteArray());
+            return (extended ? "UAT4:" : CODE_PREFIX) + Base64.getUrlEncoder().withoutPadding().encodeToString(output.toByteArray());
         } catch (IOException e) {
             throw new IllegalStateException("Failed to encode gun template", e);
         }
@@ -136,7 +149,7 @@ public final class NbtGunTemplateShareService implements GunTemplateShareService
     @Override
     @NotNull
     public GunTemplate importCode(@NotNull String code) {
-        if (!code.startsWith(CODE_PREFIX)) {
+        if (!code.startsWith(CODE_PREFIX) && !code.startsWith("UAT4:")) {
             throw new IllegalArgumentException("Unsupported gun template code prefix");
         }
         return importCompactCode(code);
@@ -162,8 +175,10 @@ public final class NbtGunTemplateShareService implements GunTemplateShareService
             gun.setGunDisplayId(stack, displayId);
         }
 
+        template.fittings().forEach((slot, setting) -> TaczFittings.adapter(stack, slot, setting));
         for (Map.Entry<AttachmentType, ResourceLocation> entry : template.getAttachments().entrySet()) {
             ItemStack attachmentStack = createAttachmentStack(entry.getValue());
+            TaczFittings.configure(stack, entry.getKey(), attachmentStack, template.fittings().get(entry.getKey()));
             if (!AttachmentUtils.installAttachmentLikeRefit(stack, attachmentStack, null)) {
                 throw new IllegalArgumentException("Failed to install attachment " + entry.getValue() + " for slot " + entry.getKey());
             }
@@ -198,13 +213,19 @@ public final class NbtGunTemplateShareService implements GunTemplateShareService
                     throw new IllegalArgumentException("Unknown gun item for gunId: " + gunId);
                 }
 
-                return new GunTemplate(
-                        templateName,
-                        gunId,
-                        displayId,
-                        (header & FLAG_ATTACHMENT_LOCKED) != 0,
-                        attachments
-                );
+                var settings = new EnumMap<AttachmentType, TaczFittings.Setting>(AttachmentType.class);
+                if (code.startsWith("UAT4:")) for (var slot : ENCODED_ATTACHMENT_ORDER) {
+                    int flags = data.readUnsignedByte();
+                    if (flags == 0) continue;
+                    if (flags > 7 || ((flags & 5) != 0 && !attachments.containsKey(slot)))
+                        throw new IllegalArgumentException("无效的配件配置：" + slot);
+                    var adapter = (flags & 2) == 0 ? null : readResourceLocation(data);
+                    var variant = (flags & 4) == 0 ? null : readResourceLocation(data);
+                    settings.put(slot, new TaczFittings.Setting(adapter, variant, (flags & 1) != 0));
+                }
+                if (data.available() != 0) throw new IllegalArgumentException("改枪码包含多余数据");
+                return new GunTemplate(templateName, gunId, displayId, (header & FLAG_ATTACHMENT_LOCKED) != 0,
+                        attachments).withFittings(settings);
             }
         } catch (IllegalArgumentException e) {
             throw e;

@@ -3,9 +3,9 @@ package com.sighs.universalarmory.gui;
 import com.sighs.universalarmory.armory.ArmoryAttachmentPool;
 import com.sighs.universalarmory.armory.SuperbWarfareAttachmentAdapter;
 import com.sighs.universalarmory.armory.ArmoryItemIdentity;
-import com.sighs.universalarmory.gui.util.AttachmentUtils;
+import com.sighs.universalarmory.armory.TaczFittings;
 import com.tacz.guns.api.item.attachment.AttachmentType;
-import com.tacz.guns.item.AttachmentItem;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 
@@ -24,13 +24,28 @@ public record AttachmentWorkspace(List<Slot> slots, String notice) {
         String id();
     }
 
+    public record FittingGroup(String label, String reset, List<TaczFittings.Choice> choices) {
+        public String name(TaczFittings.Choice choice) {
+            if (choice.id() == null) return reset;
+            return choice.name() == null || choice.name().isBlank() ? choice.id().getPath()
+                    : Component.translatableWithFallback(choice.name(), choice.id().getPath()).getString();
+        }
+    }
+
     public record Physical(AttachmentType type, ResourceLocation effective) implements Slot {
         public String label() { return ArmoryAttachmentPool.slotLabel(type); }
         public String id() { return type.name(); }
         public boolean empty() { return effective == null || "empty".equals(effective.getPath()); }
+        public List<FittingGroup> fittings(ItemStack shown) {
+            var groups = new java.util.ArrayList<FittingGroup>();
+            for (boolean adapter : new boolean[]{true, false}) {
+                var choices = TaczFittings.choices(shown, type, adapter);
+                if (!choices.isEmpty()) groups.add(new FittingGroup(adapter ? "转接座" : "变体", adapter ? "直装" : "默认", choices));
+            }
+            return groups;
+        }
         List<ItemStack> candidates(ItemStack shown) {
-            return AttachmentItem.fillItemCategory(type).stream()
-                    .filter(item -> AttachmentUtils.canAttach(shown, item)).toList();
+            return TaczFittings.candidates(shown, type);
         }
     }
 

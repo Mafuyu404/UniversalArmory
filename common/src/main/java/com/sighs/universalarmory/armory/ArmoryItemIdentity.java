@@ -59,7 +59,7 @@ public final class ArmoryItemIdentity {
         if (IAmmo.getIAmmoOrNull(stack) != null) {
             return Kind.AMMO;
         }
-        return IAttachment.getIAttachmentOrNull(stack) != null ? Kind.ATTACHMENT : Kind.OTHER;
+        return IAttachment.getIAttachmentOrNull(stack) != null && !TaczFittings.virtual(stack) ? Kind.ATTACHMENT : Kind.OTHER;
     }
 
     public static String gunSource(ItemStack stack) {

@@ -47,6 +47,7 @@ class KitView {
             case "smg" -> "冲锋枪";
             case "mg" -> "机枪";
             case "sniper" -> "狙击步枪";
+            case "dmr" -> "精确射手步枪";
             case "pistol" -> "手枪";
             case "shotgun" -> "霰弹枪";
             case "rpg" -> "发射器";

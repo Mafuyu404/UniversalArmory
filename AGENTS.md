@@ -14,6 +14,10 @@
 - 发布逻辑仅放 `gradle/target-conventions/publish.gradle`，不要执行发布任务，除非用户要求。
 - 当前实现与支持矩阵只有 `forge-1.20.1`，不要把框架里的空 target 或未经构建的端口宣称为支持。
 
+## TaCZ 配件
+
+- 编译基线为 `targets/forge-1.20.1/libs/tacz-forge-1.20.1-1.2.0-hotfix2.jar`，不要同时放两份 TaCZ。`TaczFittings` 按 API 能力启用转接座、变体和虚拟原厂件。原厂件按枪型和槽位校验，不作为库存解锁、占用或转移来源。普通配置继续使用 UAT2/UAT3；含上述扩展时用 UAT4，先应用转接座，再验证和安装配件。
+
 ## TaCZ 武器模组准入
 
 - `common/.../armory/PerkRules.java` 负责准入，`TaczPerks` 的运行时代理不再独自决定白名单。候选取同枪种 SBW 枪械的原生 `availablePerks` 并集；原生 SBW 枪械不应用 TaCZ 规则。军械库和便携武装共用 `SbwPerks`，服务端重新校验。旧配置允许保留原件和等级、拆卸或替换，不得把旧权限复制给新枪。

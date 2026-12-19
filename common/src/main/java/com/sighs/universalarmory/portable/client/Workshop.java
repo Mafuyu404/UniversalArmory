@@ -181,7 +181,17 @@ final class Workshop {
             }
             return;
         }
-        AttachmentType slot = ((com.sighs.universalarmory.gui.AttachmentWorkspace.Physical) selected).type();
+        var physical = (com.sighs.universalarmory.gui.AttachmentWorkspace.Physical) selected;
+        AttachmentType slot = physical.type();
+        for (var group : physical.fittings(original)) {
+            var bar = d.box(list, "wrap tools");
+            d.text(bar, "value", group.label());
+            for (var choice : group.choices()) {
+                String name = group.name(choice);
+                d.button(bar, (choice.selected() ? "✓ " : "") + name, () -> confirm(choice.preview(), name))
+                        .setDisabled(locked || choice.selected());
+            }
+        }
         int matches = 0;
         for (Tag value : ui.state.getList("Options", Tag.TAG_COMPOUND)) {
             var option = (CompoundTag)value;
@@ -200,7 +210,7 @@ final class Workshop {
             d.text(meta, "cut", name(item));
             d.text(meta, "tag", switch (state) {
                 case "equipped" -> locked ? "已装 · 锁定" : "✓ 已装 · 点击卸下";
-                case "free" -> "可用  " + idle + "   /   点击安装";
+                case "free" -> "原厂件".equals(option.getString("Reason")) ? "原厂件 · 点击安装" : "可用  " + idle + "   /   点击安装";
                 case "taken" -> "占用中 · 选择来源";
                 default -> locked ? "锁定" : option.getLong("Occupied") > 0 ? "占用中 · 不可转移" : "不可用";
             });

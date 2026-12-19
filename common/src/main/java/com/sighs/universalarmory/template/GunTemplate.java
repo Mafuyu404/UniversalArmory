@@ -1,5 +1,6 @@
 package com.sighs.universalarmory.template;
 
+import com.sighs.universalarmory.armory.TaczFittings;
 import com.tacz.guns.api.item.attachment.AttachmentType;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.NotNull;
@@ -28,10 +29,18 @@ public final class GunTemplate {
 
     private final Map<String, Integer> variants;
 
+    private Map<AttachmentType, TaczFittings.Setting> fittings = Map.of();
+    public Map<AttachmentType, TaczFittings.Setting> fittings() { return fittings; }
+    GunTemplate withFittings(Map<AttachmentType, TaczFittings.Setting> settings) {
+        fittings = Map.copyOf(settings);
+        return this;
+    }
+
     private String perks;
     public String perks() { return perks; }
     GunTemplate withPerks(String code) {
         var copy = new GunTemplate(templateName, gunId, displayId, attachmentLocked, attachments, variants);
+        copy.fittings = fittings;
         copy.perks = code;
         return copy;
     }

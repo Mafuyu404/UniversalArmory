@@ -3,6 +3,7 @@
   "aliases": {
     "pistol": "HANDGUN",
     "mg": "MACHINE_GUN",
+    "dmr": "SNIPER",
     "rpg": "DIRECT_LAUNCHER"
   },
   "rules": [
